@@ -146,12 +146,22 @@ function runtimePaths() {
   }
 }
 
+function isDesktopRuntime() {
+  return (
+    process.env.DSH_PROFILE === 'desktop' ||
+    Boolean(process.versions && process.versions.electron)
+  )
+}
+
 function dshRuntimePythons() {
   const candidates = []
   const roots = []
-  if (process.env.DSH_PRIMARY_RUNTIME) roots.push(process.env.DSH_PRIMARY_RUNTIME)
-  const dshHome = process.env.DSH_HOME || path.join(HOME, '.dsh')
-  roots.push(path.join(dshHome, 'dsh-runtimes', 'dsh-primary-runtime'))
+  if (process.env.DSH_PRIMARY_RUNTIME) {
+    roots.push(process.env.DSH_PRIMARY_RUNTIME)
+  } else if (isDesktopRuntime()) {
+    const dshHome = process.env.DSH_HOME || path.join(HOME, '.dsh')
+    roots.push(path.join(dshHome, 'dsh-runtimes', 'dsh-primary-runtime'))
+  }
   for (const root of roots) {
     try {
       const manifest = JSON.parse(readFileSync(path.join(root, 'runtime.json'), 'utf8'))

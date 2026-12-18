@@ -60,6 +60,9 @@
           })()
         env:
           ELECTRON_RUN_AS_NODE: '1'
+          DSH_PRIMARY_RUNTIME: !!js "process.env.DSH_PRIMARY_RUNTIME || ''"
+          DSH_PROFILE: !!js "process.env.DSH_PROFILE || ''"
+          DSH_HOME: !!js "process.env.DSH_HOME || ''"
         startupTimeoutMs: 300000
         toolCallTimeoutMs: 180000
         toolLoading: on-demand
