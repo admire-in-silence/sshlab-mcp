@@ -1,0 +1,21 @@
+# 仅演示格式，禁止用示例覆盖已有配置。密码由本机 passwd 命令录入。
+active_server = "lab"
+
+[servers.lab]
+name = "科研服务器示例"
+host = "gpu.example.invalid"
+port = 22
+username = "example"
+permissions = ["INDEX", "READ", "DOWNLOAD", "UPLOAD", "SYNC", "EXECUTE"]
+
+[servers.review]
+name = "只读服务器示例"
+host = "review.example.invalid"
+port = 22
+username = "reader"
+permissions = ["INDEX", "READ"]
+
+# 索引按项目和服务器分别存放。下列 workspace_configure 示例与 projects.example.toml 配套。
+# {"project_id":"demo","server_id":"lab","workspace_id":"options_train","root":"src/configs/train","rules":{"include":["*.yml","*.yaml"],"max_depth":6,"max_files":500,"hash_small":true}}
+# {"project_id":"demo","server_id":"lab","workspace_id":"entry","root":"src/train.py","rules":{"single":true,"hash_small":true}}
+# {"project_id":"demo","server_id":"lab","workspace_id":"subset","root":"datasets/example","rules":{"max_depth":1,"hash_small":false},"notify":false}

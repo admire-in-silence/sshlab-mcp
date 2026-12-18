@@ -1,0 +1,48 @@
+# 仅作示例。不要覆盖已有 projects.toml，也不要在这里写登录参数。
+# 默认只读，两个项目可共用 servers.example.toml 里的 lab。
+[projects.demo]
+name = "示例项目"
+local_root = "C:/Work/demo"
+remote_root = "/srv/demo"
+python = "/usr/bin/python3"
+servers = ["lab"]
+primary = "src"
+datasets = "datasets"
+
+[projects.demo.groups]
+src = [".", "src"]
+
+# 第二个示例启用定向同步和传输。只有需要提交或停止训练时才增加 EXECUTE。
+[projects.vision]
+name = "图像实验"
+local_root = "C:/Work/vision"
+remote_root = "/srv/vision"
+python = "/opt/vision/bin/python"
+servers = ["lab", "review"]
+primary = "backend"
+permissions = ["INDEX", "READ", "SYNC", "UPLOAD", "DOWNLOAD"]
+datasets = "corpus"
+uploads = "incoming"
+runs = "jobs"
+experiments = "src/experiments"
+evaluations = "evaluation"
+results = "downloaded"
+local_files = ["archives", "weights", "downloaded"]
+downloads = ["incoming", "jobs", "evaluation", "src/experiments"]
+# 可选的仅检索例外，只处理该目录直接包含的 Python 文件。
+search_python_only = "src/package/data"
+# 可选的 BasicSR 风格产物推断，其他训练可以直接指定 artifact_paths。
+train_entry = "src/train.py"
+# 可选的外部单文件只读白名单，必须指定完整文件路径。
+# external_inputs = ["C:/Archive/public-set.zip"]
+# 如设置 extensions，会替换默认的代码同步后缀列表。
+# extensions = [".py", ".yaml", ".sh", ".ts", ".js"]
+
+[projects.vision.groups]
+backend = ["app", "src"]
+scripts = ["scripts", "tools"]
+
+[projects.vision.targets.review]
+remote_root = "/srv/review/vision"
+python = "/usr/bin/python3"
+permissions = ["INDEX", "READ"]

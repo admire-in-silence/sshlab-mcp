@@ -1,0 +1,22 @@
+[project]
+name = "sshlab-mcp"
+version = "0.1.0"
+description = "MCP server for SSH-managed remote workspaces, file transfers, and training jobs"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp==1.30.0",
+    "paramiko==4.0.0",
+    "PyYAML==6.0.3",
+    "pywin32==312 ; sys_platform == 'win32'",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "scripts"]
+cache_dir = ".cache/pytest"
+
+[tool.ruff]
+target-version = "py311"
+cache-dir = ".cache/ruff"
+src = ["src", "tests", "scripts"]

@@ -1,0 +1,72 @@
+# sshlab-mcp
+
+[使用与配置](docs/GUIDE.md) · [44 个接口](docs/API.md) · [项目示例](examples/projects.example.toml) · [服务器示例](examples/servers.example.toml) · [升级与回滚](docs/UPGRADE.md) · [验收记录](docs/TEST_REPORT.md)
+
+sshlab-mcp 是一个通过 SSH 管理 Linux 服务器上代码、数据与训练任务的 MCP 服务。MCP、配置解析、SQLite、队列调度和通知均在本机运行；远端只使用已有的 Python 和 SSH 访问，无需安装常驻服务。
+
+同一 Windows 用户下的 MCP 项目共用一套 `sshlab_mcp` 程序。已登记的文件夹及其子目录会自动匹配项目。未登记时只允许查看项目和服务器列表，操作已登记项目需显式传入 `project_id`。
+
+## 安装
+
+在 Git Bash 中克隆仓库并准备独立的 Python 3.11 环境：
+
+```bash
+git clone <仓库地址> sshlab-mcp
+cd sshlab-mcp
+uv venv --python 3.11 .venv
+uv pip install --python .venv/Scripts/python.exe -r requirements/requirements-lock.txt
+.venv/Scripts/python.exe -IB -X utf8 scripts/verify.py --direct
+.venv/Scripts/python.exe -IB -X utf8 scripts/register.py --install
+```
+
+`register.py --install` 会在用户配置中登记 `sshlab_mcp` 服务。首次使用请按[使用说明](docs/GUIDE.md)填写服务器和项目配置。
+
+## 立即使用
+
+在安装目录的 Git Bash 窗口运行。前两条查看本机登记，后两条选择已登记项目。
+
+```bash
+ssh_mcp="$PWD/sshlab-mcp.sh"
+bash "$ssh_mcp" projects
+bash "$ssh_mcp" servers
+bash "$ssh_mcp" --project demo --once
+bash "$ssh_mcp" --project demo --all --once
+```
+
+也可以直接让 MCP 客户端调用 `project_list` 和 `server_list`，核对项目、服务器和权限后执行任务。
+
+## 让新项目使用同一服务
+
+先进入新项目的本机根目录。把下面的项目编号、服务器别名、远端项目根和解释器路径换成实际值。示例把本机当前目录映射到远端项目的 `src/`。
+
+```bash
+bash "$PWD/sshlab-mcp.sh" project-add demo \
+  --server lab --root /srv/demo --python /usr/bin/python3 \
+  --local-code . --remote-code src
+bash "$PWD/sshlab-mcp.sh" projects
+```
+
+登记只写本机，默认启用读取和索引。若服务器别名尚未登记，先运行 `bash "$PWD/sshlab-mcp.sh" add lab`，按隐藏提示录入密码。配置现有服务器请看[使用说明](docs/GUIDE.md)。
+
+## 目录
+
+| 目录 | 内容 |
+|---|---|
+| `src/` | [MCP 入口](src/launch.py)、[终端入口](src/cli.py)、[工具实现](src/server.py) 及后台任务 |
+| `docs/` | [使用指南](docs/GUIDE.md)、[接口手册](docs/API.md)、[数据库](docs/DATABASE.md)、[升级与回滚](docs/UPGRADE.md)、[验收记录](docs/TEST_REPORT.md) |
+| `examples/` | [项目示例](examples/projects.example.toml)、[服务器示例](examples/servers.example.toml)，只供对照 |
+| `scripts/` | [注册](scripts/register.py)、[部署验证](scripts/verify.py)、[性能测量](scripts/benchmarks.py) |
+| `tests/` | 离线回归测试和 [Git Bash 启动测试](tests/test_launcher.sh) |
+| `requirements/` | [运行依赖](requirements/requirements.txt)、[开发依赖](requirements/requirements-dev.txt)、[锁定版本](requirements/requirements-lock.txt) |
+| `.venv/` | 这套程序专用的 Python 环境（本地创建，不纳入版本控制） |
+
+## 本机配置和记录
+
+| 用途 | 位置 |
+|---|---|
+| MCP 用户级注册 | `~/.codex/config.toml` 中的 `[mcp_servers.sshlab_mcp]` |
+| 项目映射与可用权限 | `~/.codex/sshlab-mcp/projects.toml` |
+| 服务器别名与连接设置 | `~/.codex/sshlab-mcp/servers.toml` |
+| 新项目本机记录 | `~/.codex/sshlab-mcp/state/<项目编号>/servers/<服务器身份>/` |
+
+如已设置 `CODEX_HOME`，它替换上面的 `~/.codex`。全局注册使用安装目录的绝对路径。迁移文件夹之前先看[升级与回滚](docs/UPGRADE.md)。
