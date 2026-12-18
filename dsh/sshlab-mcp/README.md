@@ -36,9 +36,9 @@ node "$env:USERPROFILE\.dsh\profiles\web\node_modules\sshlab-mcp-dsh\bootstrap.m
 
 ## MCP 日志终端
 
-启用官方 terminal bundle 后，本 bundle 会在当前会话第一次调用 `mcp__sshlab_mcp__*` 工具时，自动在侧边栏打开一个标题为 `sshLab MCP logs` 的终端，运行 sshlab-mcp 自带的 `calls --follow -n 20` 查看器，实时显示工具名、参数、结果、错误和耗时。只会响应 sshlab-mcp 的 MCP 工具调用，不会因为其他 DSH 工具而触发；每个会话最多自动打开一次，子会话会被跳过。
+DSH Web/Desktop 提供侧边栏终端控制器。本 bundle 会在当前会话第一次调用 `mcp__sshlab_mcp__*` 工具时，自动在侧边栏打开一个标题为 `sshLab MCP logs` 的终端，运行 sshlab-mcp 自带的 `calls --follow -n 20` 查看器，实时显示工具名、参数、结果、错误和耗时。只会响应 sshlab-mcp 的 MCP 工具调用，不会因为其他 DSH 工具而触发；每个会话最多自动打开一次，子会话会被跳过。该实现直接使用官方侧边栏终端控制器，不依赖 `@deepseek-ai/dsh-experimental-terminal-bundle` 的 Agent 终端工具；启用该 terminal bundle 后也可以和其中的 `terminal_*` 工具同时使用。
 
-该功能依赖 `@deepseek-ai/dsh-experimental-terminal-bundle`。关闭 terminal bundle 不会影响 DSH 页面和 MCP 工具，只是不会再自动打开日志终端。也可以在 bundle 的 Host 行里关闭：
+如果运行环境没有可用的终端控制器，则会静默跳过，不影响页面和 MCP 工具。也可以在 bundle 的 Host 行里关闭：
 
 ```yaml
 - id: sshlab-mcp-dsh
