@@ -43,7 +43,7 @@ bash "$ssh_mcp" --project demo --all --once
 dsh plugin --profile web add sshlab-mcp-dsh
 ```
 
-npm 包不包含已安装的 Python 依赖；首次加载插件时 Host 端会自动查找本机 Python 3.11+、在 `%USERPROFILE%\.sshlab-mcp\runtime\<版本>\` 创建虚拟环境并安装依赖，然后写入 `%USERPROFILE%\.sshlab-mcp\dsh.json`。首次初始化需要联网，通常需要几十秒到几分钟。也可以用源码方式生成连接包并安装到指定 profile：
+npm 包不包含已安装的 Python 依赖；首次加载插件时 Host 端会自动查找可用的 Python 3.11+（优先使用 DSH 自带的 primary runtime Python，找不到时再使用本机 Python）、在 `%USERPROFILE%\.sshlab-mcp\runtime\<版本>\` 创建虚拟环境并安装依赖，然后写入 `%USERPROFILE%\.sshlab-mcp\dsh.json`。首次初始化需要联网，通常需要几十秒到几分钟。也可以用源码方式生成连接包并安装到指定 profile：
 
 ```bash
 .venv/Scripts/python.exe -IB -X utf8 scripts/register_dsh.py --profile web --install

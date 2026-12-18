@@ -146,11 +146,37 @@ function runtimePaths() {
   }
 }
 
-async function findSystemPython() {
+function dshRuntimePythons() {
+  const candidates = []
+  const roots = []
+  if (process.env.DSH_PRIMARY_RUNTIME) roots.push(process.env.DSH_PRIMARY_RUNTIME)
+  const dshHome = process.env.DSH_HOME || path.join(HOME, '.dsh')
+  roots.push(path.join(dshHome, 'dsh-runtimes', 'dsh-primary-runtime'))
+  for (const root of roots) {
+    try {
+      const manifest = JSON.parse(readFileSync(path.join(root, 'runtime.json'), 'utf8'))
+      if (manifest.platform && manifest.platform !== process.platform) continue
+      if (manifest.arch && manifest.arch !== process.arch) continue
+    } catch {
+      continue
+    }
+    const executable =
+      process.platform === 'win32'
+        ? path.join(root, 'dependencies', 'python', 'python.exe')
+        : path.join(root, 'dependencies', 'python', 'bin', 'python3')
+    if (existsSync(executable)) {
+      candidates.push({ command: executable, args: [] })
+    }
+  }
+  return candidates
+}
+
+export async function findSystemPython() {
   const candidates = []
   if (process.env.SSHLAB_MCP_SYSTEM_PYTHON) {
     candidates.push({ command: process.env.SSHLAB_MCP_SYSTEM_PYTHON, args: [] })
   }
+  candidates.push(...dshRuntimePythons())
   if (process.platform === 'win32') {
     candidates.push(
       { command: 'py', args: ['-3.11'] },
@@ -170,7 +196,7 @@ async function findSystemPython() {
       [
         ...candidate.args,
         '-c',
-        'import sys; print(sys.version_info[0], sys.version_info[1])',
+        'import sys, venv, ensurepip; print(sys.version_info[0], sys.version_info[1])',
       ],
       { timeoutMs: 15000 }
     )

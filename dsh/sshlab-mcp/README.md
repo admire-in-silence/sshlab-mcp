@@ -15,7 +15,7 @@ dsh plugin --profile web add sshlab-mcp-dsh
 
 安装完成后，插件首次加载（打开 DSH Web 或首次连接 MCP）会自动执行环境初始化，不需要提前安装 sshlab-mcp 源码，也不需要运行 `register_dsh.py`：
 
-1. 查找本机 Python 3.11 或更高版本（Windows 依次尝试 `py -3.11`、`python`、`python3`；可用 `SSHLAB_MCP_SYSTEM_PYTHON` 指定解释器）。
+1. 查找可用的 Python 3.11+ 解释器：优先使用 `SSHLAB_MCP_SYSTEM_PYTHON`，其次使用 DSH 自带的 primary runtime Python（`DSH_PRIMARY_RUNTIME` 或 `%USERPROFILE%\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe`，需平台和架构匹配并支持 `venv`），最后依次尝试系统 `py -3.11`、`python`、`python3`。不会向 DSH 自带的 Python 环境安装依赖。
 2. 在 `%USERPROFILE%\.sshlab-mcp\runtime\<版本>\` 创建虚拟环境 `venv`。
 3. 用 `pip install -r requirements-lock.txt` 安装 Python 依赖（首次初始化需要联网）。
 4. 把该运行时的 `python` 和 `runtime\src\launch.py` 写入 `%USERPROFILE%\.sshlab-mcp\dsh.json`。
