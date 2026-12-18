@@ -35,6 +35,18 @@ bash "$ssh_mcp" --project demo --all --once
 
 也可以直接让 MCP 客户端调用 `project_list` 和 `server_list`，核对项目、服务器和权限后执行任务。
 
+## 在 DeepSeek Harness（DSH）中使用
+
+[dsh/sshlab-mcp](dsh/sshlab-mcp/) 是一个纯配置的 DSH 组合包（bundle），只插入 DSH 自带的 `@deepseek-ai/dsh-mcp-client` 并通过 stdio 连接同一个 `src/launch.py` 入口。生成连接包并安装到指定 profile：
+
+```bash
+.venv/Scripts/python.exe -IB -X utf8 scripts/register_dsh.py --profile web --install
+```
+
+脚本会把当前仓库的 Python 解释器和 `src/launch.py` 绝对路径写入 `.runtime/dsh-sshlab-mcp/`，再调用 `dsh plugin --profile <profile> add <目录>`。省略 `--install` 时只生成并打印命令，也可以在 DSH 的 **Plugins → Add plugin** 中选择生成的目录。连接包默认按需加载 44 个工具（`toolLoading: on-demand`），模型通过 `mcp__sshlab_mcp__load_tools` 取用；在 DSH 中同样先用 `project_list`、`server_list`，跨项目时显式传 `project_id`。移动仓库或重建 `.venv` 后重新运行脚本。
+
+其他 MCP 客户端（Codex、Claude Code 等）共用同一个 stdio 入口，通用配置与注意事项见 [MCP 客户端接入](docs/MCP_CLIENTS.md)。
+
 ## 让新项目使用同一服务
 
 先进入新项目的本机根目录。把下面的项目编号、服务器别名、远端项目根和解释器路径换成实际值。示例把本机当前目录映射到远端项目的 `src/`。
@@ -53,9 +65,10 @@ bash "$PWD/sshlab-mcp.sh" projects
 | 目录 | 内容 |
 |---|---|
 | `src/` | [MCP 入口](src/launch.py)、[终端入口](src/cli.py)、[工具实现](src/server.py) 及后台任务 |
-| `docs/` | [使用指南](docs/GUIDE.md)、[接口手册](docs/API.md)、[数据库](docs/DATABASE.md)、[升级与回滚](docs/UPGRADE.md)、[验收记录](docs/TEST_REPORT.md) |
+| `docs/` | [使用指南](docs/GUIDE.md)、[接口手册](docs/API.md)、[MCP 客户端接入](docs/MCP_CLIENTS.md)、[数据库](docs/DATABASE.md)、[升级与回滚](docs/UPGRADE.md)、[验收记录](docs/TEST_REPORT.md) |
 | `examples/` | [项目示例](examples/projects.example.toml)、[服务器示例](examples/servers.example.toml)，只供对照 |
-| `scripts/` | [注册](scripts/register.py)、[部署验证](scripts/verify.py)、[性能测量](scripts/benchmarks.py) |
+| `scripts/` | [注册](scripts/register.py)、[DSH 注册](scripts/register_dsh.py)、[部署验证](scripts/verify.py)、[性能测量](scripts/benchmarks.py) |
+| `dsh/` | [DSH 连接包](dsh/sshlab-mcp/)，纯配置 bundle |
 | `tests/` | 离线回归测试和 [Git Bash 启动测试](tests/test_launcher.sh) |
 | `requirements/` | [运行依赖](requirements/requirements.txt)、[开发依赖](requirements/requirements-dev.txt)、[锁定版本](requirements/requirements-lock.txt) |
 | `.venv/` | 这套程序专用的 Python 环境（本地创建，不纳入版本控制） |
@@ -68,5 +81,7 @@ bash "$PWD/sshlab-mcp.sh" projects
 | 项目映射与可用权限 | `~/.codex/sshlab-mcp/projects.toml` |
 | 服务器别名与连接设置 | `~/.codex/sshlab-mcp/servers.toml` |
 | 新项目本机记录 | `~/.codex/sshlab-mcp/state/<项目编号>/servers/<服务器身份>/` |
+| DSH 连接包模板 | `dsh/sshlab-mcp/` |
+| 本机生成的 DSH 连接包 | `.runtime/dsh-sshlab-mcp/`（不纳入版本控制） |
 
 如已设置 `CODEX_HOME`，它替换上面的 `~/.codex`。全局注册使用安装目录的绝对路径。迁移文件夹之前先看[升级与回滚](docs/UPGRADE.md)。

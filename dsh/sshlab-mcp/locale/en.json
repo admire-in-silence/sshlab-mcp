@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "SSH lab MCP connection",
+    "description": "Connects the local sshlab-mcp stdio server so the agent can inspect and manage registered SSH projects, remote files, transfers and training jobs through mcp__sshlab_mcp__* tools. Requires a local sshlab-mcp installation with Python 3.11 and registered projects. Call project_list and server_list first and pass project_id across projects. Tools load on demand through mcp__sshlab_mcp__load_tools. Passwords stay in Windows Credential Manager and call logs stay local. Turning the bundle off removes the tools."
+  }
+}

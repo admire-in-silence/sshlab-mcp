@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "SSH 实验环境 MCP 连接",
+    "description": "连接本机 sshlab-mcp stdio 服务，让 agent 通过 mcp__sshlab_mcp__* 工具查看和管理已登记的 SSH 项目、远端文件、传输与训练任务。需要先在本机安装 sshlab-mcp（Python 3.11）并登记项目。先调用 project_list 和 server_list，跨项目操作时显式传入 project_id。44 个工具默认按需加载，模型通过 mcp__sshlab_mcp__load_tools 取用。SSH 密码保存在 Windows 凭据管理器，调用日志仅保留在本机。关闭该 bundle 会移除这些工具。"
+  }
+}
