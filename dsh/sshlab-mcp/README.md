@@ -55,7 +55,7 @@ DSH Web/Desktop 提供侧边栏终端控制器。本 bundle 会在当前会话�
     mcpLogTerminal: false
 ```
 
-日志终端读取的是 sshlab-mcp 的 `logs/call-log.jsonl`（npm 运行时下位于 `~\.sshlab-mcp\runtime\<版本>\logs\call-log.jsonl`），可能包含参数和结果摘要，请按本机敏感日志保管。
+Windows 上日志终端使用 `cmd` 作为 shell，避免受限 PowerShell 尝试写入用户目录下的 PSReadLine 历史文件时出现访问被拒绝提示。日志终端读取的是 sshlab-mcp 的 `logs/call-log.jsonl`（npm 运行时下位于 `~\.sshlab-mcp\runtime\<版本>\logs\call-log.jsonl`），可能包含参数和结果摘要，请按本机敏感日志保管。
 
 ## 在本地仓库安装（源码用户）
 

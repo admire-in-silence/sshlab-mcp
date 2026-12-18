@@ -28,6 +28,10 @@ function shellQuote(value) {
   return `'${String(value).replace(/'/g, `'\\''`)}'`
 }
 
+function cmdQuote(value) {
+  return `"${String(value).replace(/"/g, '""')}"`
+}
+
 function isSshlabMcpTool(name) {
   return typeof name === 'string' && name.startsWith('mcp__sshlab_mcp__')
 }
@@ -129,7 +133,7 @@ async function openLogTerminal(ctx, session) {
           cols: 160,
           rows: 40,
           policy,
-          preferredShells: process.platform === 'win32' ? ['pwsh', 'powershell'] : [],
+          preferredShells: process.platform === 'win32' ? ['cmd'] : [],
           env: { PAGER: 'cat', GIT_PAGER: 'cat' },
         },
         abort.signal
@@ -140,7 +144,7 @@ async function openLogTerminal(ctx, session) {
     }
     const command =
       process.platform === 'win32'
-        ? `& ${shellQuote(target.python)} -I -B -X utf8 ${shellQuote(cli)} calls --follow -n 20`
+        ? `${cmdQuote(target.python)} -I -B -X utf8 ${cmdQuote(cli)} calls --follow -n 20`
         : `${shellQuote(target.python)} -I -B -X utf8 ${shellQuote(cli)} calls --follow -n 20`
     await terminal.write(command + '\r')
   } catch {

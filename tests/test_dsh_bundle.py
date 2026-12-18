@@ -52,6 +52,7 @@ def test_bundle_exposes_log_terminal_toggle():
     assert "MCP 日志终端" in client
     assert "{ global: true }" in host
     assert "tool/ptc-dispatch-start" in host
+    assert "['cmd']" in host
 
 
 def test_npm_template_reads_pointer_and_never_uses_codex():
