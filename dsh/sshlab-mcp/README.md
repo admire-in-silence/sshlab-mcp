@@ -38,7 +38,7 @@ node "$env:USERPROFILE\.dsh\profiles\web\node_modules\sshlab-mcp-dsh\bootstrap.m
 
 DSH Web/Desktop 提供侧边栏终端控制器。本 bundle 会在当前会话第一次调用 `mcp__sshlab_mcp__*` 工具时，自动在侧边栏打开一个标题为 `sshLab MCP logs` 的终端，运行 sshlab-mcp 自带的 `calls --follow -n 20` 查看器，实时显示工具名、参数、结果、错误和耗时。只会响应 sshlab-mcp 的 MCP 工具调用，不会因为其他 DSH 工具而触发；每个会话最多自动打开一次，子会话会被跳过。该实现直接使用官方侧边栏终端控制器，不依赖 `@deepseek-ai/dsh-experimental-terminal-bundle` 的 Agent 终端工具；启用该 terminal bundle 后也可以和其中的 `terminal_*` 工具同时使用。
 
-如果运行环境没有可用的终端控制器，则会静默跳过，不影响页面和 MCP 工具。也可以在 bundle 的 Host 行里关闭：
+如果运行环境没有可用的终端控制器，则会静默跳过，不影响页面和 MCP 工具。可以直接在 **SSH 实验环境** 页面顶部的 **MCP 日志终端** 复选框开关；页面通过 DSH 的 `configEditor` 把 `mcpLogTerminal` 保存到 profile patch，切换后 Host 插件会重新加载使设置生效。也可以在 bundle 的 Host 行里关闭：
 
 ```yaml
 - id: sshlab-mcp-dsh

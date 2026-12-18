@@ -42,6 +42,16 @@ def test_package_ships_service_source_without_install_scripts():
     assert (TEMPLATE / "prepare-runtime.mjs").is_file()
 
 
+def test_bundle_exposes_log_terminal_toggle():
+    host = (TEMPLATE / "index.js").read_text(encoding="utf-8")
+    client = (TEMPLATE / "client.js").read_text(encoding="utf-8")
+    assert "log_terminal_set" in host
+    assert "mcp_log_terminal" in host
+    assert "configEditor" in host
+    assert "setLogTerminalEnabled" in client
+    assert "MCP 日志终端" in client
+
+
 def test_npm_template_reads_pointer_and_never_uses_codex():
     text = (TEMPLATE / "cordis.patch.yml").read_text(encoding="utf-8")
     assert ".sshlab-mcp" in text

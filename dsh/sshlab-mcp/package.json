@@ -1,6 +1,6 @@
 {
   "name": "sshlab-mcp-dsh",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Connects the local sshlab-mcp stdio server to DeepSeek Harness and configures it from a Web panel",
   "license": "Apache-2.0",
   "author": "admire-in-silence",

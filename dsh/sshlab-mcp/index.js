@@ -17,6 +17,7 @@ const ALLOWED = new Set([
   'server_switch',
   'project_add',
   'pick_folder',
+  'log_terminal_set',
 ])
 const MAX_BODY = 64 * 1024
 const MAX_OUTPUT = 1024 * 1024
@@ -269,6 +270,30 @@ async function pickFolder(ctx) {
   }
 }
 
+async function setLogTerminal(ctx, payload) {
+  const enabled = payload && payload.enabled
+  if (typeof enabled !== 'boolean') {
+    return { ok: false, error: 'mcpLogTerminal 必须是布尔值。' }
+  }
+  const entry = ctx.fiber && ctx.fiber.entry
+  const editor = typeof ctx.get === 'function' ? ctx.get('configEditor') : undefined
+  if (!entry || !editor || typeof editor.edit !== 'function') {
+    return { ok: false, error: '当前 profile 不支持保存插件配置。' }
+  }
+  try {
+    await editor.edit(entry, (current) => ({
+      ...(current || {}),
+      mcpLogTerminal: enabled,
+    }))
+    return { ok: true, enabled }
+  } catch (error) {
+    return {
+      ok: false,
+      error: '保存 MCP 日志终端设置失败：' + (error && error.message ? error.message : String(error)),
+    }
+  }
+}
+
 export function apply(ctx, config) {
   void resolveService().catch(() => {})
   const logTerminalEnabled = !config || config.mcpLogTerminal !== false
@@ -283,6 +308,7 @@ export function apply(ctx, config) {
       if (session && typeof session.id === 'string') logTerminalSessions.delete(session.id)
     })
   }
+  const logTerminalStatus = !config || config.mcpLogTerminal !== false
   const webServer = ctx.get('webServer')
   if (!webServer) return
   ctx.effect(() => webServer.register({
@@ -308,8 +334,15 @@ export function apply(ctx, config) {
           reply(res, 400, { ok: false, error: '请求格式无效。' })
           return
         }
-        const result =
-          action === 'pick_folder' ? await pickFolder(ctx) : await bridge(action, payload)
+        let result
+        if (action === 'pick_folder') result = await pickFolder(ctx)
+        else if (action === 'log_terminal_set') result = await setLogTerminal(ctx, payload)
+        else {
+          result = await bridge(action, payload)
+          if (action === 'status' && result && typeof result === 'object' && result.ok !== false) {
+            result = { ...result, mcp_log_terminal: logTerminalStatus }
+          }
+        }
         reply(res, 200, result)
       } catch {
         try { reply(res, 500, { ok: false, error: '内部错误。' }) } catch {}

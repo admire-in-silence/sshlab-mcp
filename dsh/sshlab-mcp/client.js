@@ -49,6 +49,7 @@ window.__ModuleLoader__.load({
       '.sshlab-actions{display:flex;flex-direction:column;gap:4px;align-items:flex-start}',
       '.sshlab-meta{font-size:12px;line-height:19px;color:var(--dsw-alias-label-secondary);display:flex;flex-direction:column;gap:3px}',
       '.sshlab-hint{font-size:11px;line-height:17px;color:var(--dsw-alias-label-secondary)}',
+      '.sshlab-setting{display:flex;flex-direction:column;gap:2px;margin-top:4px;padding-top:8px;border-top:1px solid var(--dsw-alias-border-l1)}',
       '.sshlab-empty{padding:16px;color:var(--dsw-alias-label-secondary);font-size:12px}',
       '.sshlab-pwbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;padding:8px 10px;border:1px dashed var(--dsw-alias-border-l2);border-radius:8px;font-size:12px}',
     ].join('\n')
@@ -83,6 +84,7 @@ window.__ModuleLoader__.load({
         noSshConfig: '未发现可导入的 ~/.ssh/config 主机。',
         sshImportHint: '只导入 Host、HostName、User 和 Port；密码仍需单独填写。',
         pointerHint: '首次加载会自动初始化；若长时间未完成，请检查 Python 3.11+ 和网络后重新加载 DSH。',
+        logTerminal: 'MCP 日志终端', logTerminalHint: '首次调用 sshlab-mcp 工具时，在侧边栏自动打开实时 MCP 调用日志终端。', logTerminalSaved: 'MCP 日志终端设置已保存。',
       },
       en: {
         panel: 'SSH lab', title: 'SSH lab environment', subtitle: 'Configure sshlab-mcp servers and projects locally. SSH passwords stay on this computer.',
@@ -114,6 +116,7 @@ window.__ModuleLoader__.load({
         noSshConfig: 'No importable hosts found in ~/.ssh/config.',
         sshImportHint: 'Imports only Host, HostName, User, and Port; the password is still entered separately.',
         pointerHint: 'Initialized automatically on first load; if it stalls, check Python 3.11+ and network access, then reload DSH.',
+        logTerminal: 'MCP log terminal', logTerminalHint: 'Opens a live MCP call-log terminal in the sidebar on the first sshlab-mcp tool call.', logTerminalSaved: 'MCP log terminal setting saved.',
       },
     }
     async function api(action, payload) {
@@ -258,6 +261,9 @@ window.__ModuleLoader__.load({
         }
         async function switchAlias(alias) {
           await run('server_switch', { alias }, t('defaultSwitched'))
+        }
+        async function setLogTerminalEnabled(enabled) {
+          await run('log_terminal_set', { enabled }, t('logTerminalSaved'))
         }
         function permissionBoxes(list, onChange, disabled) {
           return h('div', { className: 'sshlab-perms' }, capabilities().map((cap) =>
@@ -439,7 +445,19 @@ window.__ModuleLoader__.load({
               h('div', null, h('strong', null, t('service') + ': '), h('span', { className: 'sshlab-mono' }, (data.service && data.service.entry) || '')),
               h('div', null, h('strong', null, t('configHome') + ': '), h('span', { className: 'sshlab-mono' }, (data.paths && (data.paths.config_home || data.paths.servers)) || '')),
               h('div', null, h('strong', null, t('pointer') + ': '), pointer && pointer.exists ? h('span', { className: 'sshlab-tag sshlab-tag-ok' }, t('pointerOk')) : h('span', { className: 'sshlab-tag sshlab-tag-warn' }, t('pointerMissing')), h('span', { className: 'sshlab-dim' }, '  ' + (pointer ? pointer.path : '')),
-                pointer && !pointer.exists ? h('div', { className: 'sshlab-hint' }, t('pointerHint')) : null)
+                pointer && !pointer.exists ? h('div', { className: 'sshlab-hint' }, t('pointerHint')) : null),
+              h('div', { className: 'sshlab-setting' },
+                h('label', { className: 'sshlab-check' },
+                  h('input', {
+                    type: 'checkbox',
+                    checked: data.mcp_log_terminal !== false,
+                    disabled: loading || !!working,
+                    onChange: (e) => setLogTerminalEnabled(e.target.checked),
+                  }),
+                  h('strong', null, t('logTerminal'))
+                ),
+                h('div', { className: 'sshlab-hint' }, t('logTerminalHint'))
+              )
             ) : null,
             data && data.warnings && data.warnings.length ? data.warnings.map((warning, i) => h('div', { key: i, className: 'sshlab-error' }, warning)) : null,
             data ? renderServers() : (loading ? h('div', { className: 'sshlab-dim' }, t('loading')) : null),
