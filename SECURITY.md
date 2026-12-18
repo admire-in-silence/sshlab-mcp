@@ -1,0 +1,28 @@
+# Security policy
+
+## Supported versions
+
+Security fixes are applied to the latest version on the `main` branch.
+
+## Reporting a vulnerability
+
+Please do not report security vulnerabilities in public GitHub issues, discussions, or pull requests.
+
+Use GitHub private vulnerability reporting for this repository:
+
+<https://github.com/admire-in-silence/sshlab-mcp/security/advisories/new>
+
+Include the affected version or commit, a description of the impact, reproduction steps, and any relevant logs or configuration with secrets removed. Never include real SSH passwords, private keys, access tokens, or other credentials; revoke any credential that may have been exposed.
+
+If private vulnerability reporting is unavailable, contact the repository owner privately through GitHub before disclosing details publicly.
+
+## Scope and known boundaries
+
+- sshlab-mcp runs a local stdio MCP server and connects to remote Linux hosts over SSH. It does not expose an unauthenticated network service.
+- SSH passwords are stored in the current Windows user's Credential Manager; project and server configuration files never contain passwords.
+- Call logs are local-only and use best-effort redaction. They may still contain code, configuration excerpts, or training logs; keep them local and use `SSHLAB_MCP_CALL_LOG=off` when recording is not wanted.
+- Remote training runs with the permissions of the configured SSH account and is not sandboxed by sshlab-mcp.
+- Multiple MCP clients and agents connected under the same Windows user share the same credentials, project permissions, and local state.
+- The DeepSeek Harness connection bundle (`dsh/sshlab-mcp`) is configuration-only and executes no install or build scripts.
+
+Please report vulnerabilities in third-party dependencies to the corresponding upstream projects as well.

@@ -16,3 +16,4 @@ logs/
 *.p12
 *.ppk
 call-log.jsonl
+*.tgz
