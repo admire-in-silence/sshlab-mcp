@@ -1,6 +1,6 @@
 # sshlab-mcp
 
-[使用与配置](docs/GUIDE.md) · [48 个接口](docs/API.md) · [项目示例](examples/projects.example.toml) · [服务器示例](examples/servers.example.toml) · [升级与回滚](docs/UPGRADE.md) · [验收记录](docs/TEST_REPORT.md)
+[仓库](https://github.com/admire-in-silence/sshlab-mcp) · [使用与配置](docs/GUIDE.md) · [48 个接口](docs/API.md) · [项目示例](examples/projects.example.toml) · [服务器示例](examples/servers.example.toml) · [升级与回滚](docs/UPGRADE.md) · [验收记录](docs/TEST_REPORT.md)
 
 sshlab-mcp 是一个通过 SSH 管理 Linux 服务器上代码、数据与训练任务的 MCP 服务。MCP、配置解析、SQLite、队列调度和通知均在本机运行；远端只使用已有的 Python 和 SSH 访问，无需安装常驻服务。
 
@@ -11,7 +11,7 @@ sshlab-mcp 是一个通过 SSH 管理 Linux 服务器上代码、数据与训练
 在 Git Bash 中克隆仓库并准备独立的 Python 3.11 环境：
 
 ```bash
-git clone <仓库地址> sshlab-mcp
+git clone https://github.com/admire-in-silence/sshlab-mcp.git sshlab-mcp
 cd sshlab-mcp
 uv venv --python 3.11 .venv
 uv pip install --python .venv/Scripts/python.exe -r requirements/requirements-lock.txt
