@@ -36,6 +36,9 @@
   "engines": {
     "dsh": "^0.3.0-rc.2"
   },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
