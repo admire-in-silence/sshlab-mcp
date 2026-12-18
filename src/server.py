@@ -9,6 +9,7 @@ from typing import Any, Literal
 from mcp.server.fastmcp import FastMCP
 
 import background
+import configuration
 import experiments
 import indexing
 import profiles
@@ -49,6 +50,65 @@ def project_list(server_id: str = "") -> dict[str, Any]:
 def server_list(server_id: str = "") -> dict[str, Any]:
     """List configured aliases and default server. Never returns login information or passwords."""
     return profiles.listing()
+
+
+@tool
+def config_status(server_id: str = "") -> dict[str, Any]:
+    """Show local configuration paths, registered servers and projects, and whether the DSH path pointer exists. Local only."""
+    return configuration.public_status()
+
+
+@tool
+def client_config(server_id: str = "") -> dict[str, Any]:
+    """Return the stdio MCP command and client configuration snippets for this sshlab-mcp installation. Local only."""
+    return configuration.client_config()
+
+
+@tool
+def project_add(
+    new_project_id: str,
+    local_root: str,
+    remote_root: str,
+    python: str,
+    servers: list[str],
+    name: str = "",
+    primary: str = "src",
+    local_code: str = ".",
+    remote_code: str = "src",
+    datasets: str = "",
+    permissions: list[str] | None = None,
+    server_id: str = "",
+) -> dict[str, Any]:
+    """Register a local project mapping without connecting to SSH. permissions adds to the default READ and INDEX."""
+    return configuration.add_project(
+        new_project_id,
+        local_root,
+        remote_root,
+        python,
+        servers,
+        name,
+        primary,
+        local_code,
+        remote_code,
+        datasets,
+        permissions,
+    )
+
+
+@tool
+def server_add(
+    alias: str,
+    host: str,
+    username: str,
+    port: int = 22,
+    name: str = "",
+    permissions: list[str] | None = None,
+    server_id: str = "",
+) -> dict[str, Any]:
+    """Register a server without exposing a password. The user must enter the SSH password locally with sshlab-mcp.sh passwd."""
+    return configuration.add_server(
+        alias, host, username, port, name, permissions
+    )
 
 
 @tool

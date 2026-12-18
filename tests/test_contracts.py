@@ -34,7 +34,7 @@ def test_documented_api():
                 a.arg + ("=" + json.dumps(ast.literal_eval(d)) if d else "")
                 for a, d in zip(args, defaults)
             )
-    assert len(signatures) == 44
+    assert len(signatures) == 48
     assert set(re.findall(r"^### `(\w+)`$", doc, re.MULTILINE)) == signatures.keys()
     for name, params in signatures.items():
         assert f'`{name}({params}, project_id="")`' in doc, name

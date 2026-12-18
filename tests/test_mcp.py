@@ -48,7 +48,7 @@ server.mcp.run(transport='stdio')
         async with stdio_client(params) as (r, w), ClientSession(r, w) as s:
             await s.initialize()
             tools = (await s.list_tools()).tools
-            assert len(tools) == 44 and all(
+            assert len(tools) == 48 and all(
                 {"server_id", "project_id"} <= t.inputSchema["properties"].keys()
                 for t in tools
             )

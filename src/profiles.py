@@ -276,6 +276,21 @@ def password(profile):
         ) from None
 
 
+def has_password(profile):
+    """Return whether Credential Manager has an entry, without reading it back."""
+    try:
+        api, error = credential_api()
+    except ProfileError:
+        return None
+    try:
+        api.CredRead(profile.target, api.CRED_TYPE_GENERIC, 0)
+        return True
+    except error:
+        return False
+    except (KeyError, ValueError, AttributeError, TypeError):
+        return False
+
+
 def save_password(profile, value, *, replace=False):
     if not value or any(c in value for c in "\0\r\n"):
         raise ProfileError("不接受空密码或多行输入。")

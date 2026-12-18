@@ -2,7 +2,7 @@
 
 [使用说明](GUIDE.md) · [数据库](DATABASE.md) · [连接示例](../examples/servers.example.toml) · [测试报告](TEST_REPORT.md)
 
-本机进程由 [launch.py](../src/launch.py) 启动，通过标准输入输出提供 44 个工具。以下签名列出参数及 JSON 默认值，无默认值的参数必填。MCP 调用请传 JSON 对象，遵循工具发现返回的输入类型。保留 V2.1 的 43 个接口，新增 `project_list`，规格中的 `submit_training`、`training_status`、`training_history`、`pause_monitor`、`resume_monitor` 分别由 `job_start`、`job_status`、`job_list`、`monitor_stop`、`monitor_start` 实现。
+本机进程由 [launch.py](../src/launch.py) 启动，通过标准输入输出提供 48 个工具。以下签名列出参数及 JSON 默认值，无默认值的参数必填。MCP 调用请传 JSON 对象，遵循工具发现返回的输入类型。保留 V2.1 的 43 个接口，新增 `project_list` 及配置类工具 `config_status`、`client_config`、`project_add`、`server_add`，规格中的 `submit_training`、`training_status`、`training_history`、`pause_monitor`、`resume_monitor` 分别由 `job_start`、`job_status`、`job_list`、`monitor_stop`、`monitor_start` 实现。
 
 ## 调用约定
 
@@ -30,6 +30,34 @@
 | `EXECUTE` | 指定训练的启动和停止。启动另需 `READ` 获取实际输入。权限不代替用户授权 |
 
 `servers.toml` 中省略 `permissions` 时保留旧版能力。新项目省略权限时只有 `READ` 和 `INDEX`。实际权限取服务器、项目和对应 `targets` 的交集。基本状态、诊断、队列暂停等操作单独处理。没有通用删除、任意命令执行或改动服务器环境的接口。服务器登录账号的实际权限仍然适用。
+
+## 配置与接入
+
+以下工具只读写本机配置，不需要已选择的项目、服务器或 SSH 连接。`server_id` 参数仅为统一签名保留，不会切换服务器。配置工具同样进入统一调用日志。
+
+### `config_status`
+
+`config_status(server_id="", project_id="")`
+
+返回本机配置路径、`servers.toml` 与 `projects.toml` 状态、`~/.sshlab-mcp/dsh.json` 是否存在、已登记服务器别名（含凭据是否已配置）和项目编号。只返回非敏感字段，不返回主机、用户名或密码。
+
+### `client_config`
+
+`client_config(server_id="", project_id="")`
+
+返回当前安装的 stdio 命令与 `args`、通用的 `mcpServers` JSON 片段、Codex `[mcp_servers.sshlab_mcp]` TOML 片段和配置路径，供其他 agent 接入或生成客户端配置。
+
+### `project_add`
+
+`project_add(new_project_id, local_root, remote_root, python, servers, name="", primary="src", local_code=".", remote_code="src", datasets="", permissions=null, server_id="", project_id="")`
+
+登记一个新项目，不连接 SSH。`new_project_id` 不能与已有项目重复；`local_root` 是本机存在的目录；`servers` 必须是已登记的服务器别名数组；`permissions` 在默认 `READ` 与 `INDEX` 之外追加能力。省略 `name` 时使用本机目录名。
+
+### `server_add`
+
+`server_add(alias, host, username, port=22, name="", permissions=null, server_id="", project_id="")`
+
+登记服务器连接的非敏感字段；`permissions` 省略时启用全部能力。不能通过 MCP 传入密码，返回中的 `credential_configured=false` 表示仍需用户在本机终端运行 `bash sshlab-mcp.sh passwd <alias>` 录入 SSH 密码，之后用 `server_test` 验证。
 
 ## 项目、服务器与诊断
 

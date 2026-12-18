@@ -16,6 +16,8 @@ POINTER = Path.home() / ".sshlab-mcp" / "dsh.json"
 PROFILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 REQUIRED = (
     "package.json",
+    "index.js",
+    "client.js",
     "cordis.patch.yml",
     "locale/en.json",
     "locale/zh.json",
@@ -45,6 +47,8 @@ def patch_text(entry):
 
     lines = [
         "- insert:",
+        "    - id: sshlab-mcp-dsh",
+        "      name: sshlab-mcp-dsh",
         "    - id: sshlab-mcp",
         "      name: '@deepseek-ai/dsh-mcp-client'",
         "      config:",
@@ -84,9 +88,7 @@ def generate(template, folder, destination, python=None):
     entry = registration(folder, python)
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(template, destination, dirs_exist_ok=True)
-    (destination / "cordis.patch.yml").write_text(
-        patch_text(entry), encoding="utf-8"
-    )
+    (destination / "cordis.patch.yml").write_text(patch_text(entry), encoding="utf-8")
     return destination
 
 
@@ -151,8 +153,7 @@ def main():
         else:
             print("未安装。安装命令：")
             print(
-                f'  {dsh} plugin --profile {profile or "<profile>"} '
-                f'add "{destination}"'
+                f'  {dsh} plugin --profile {profile or "<profile>"} add "{destination}"'
             )
             print("移动仓库或重建 .venv 后请重新运行本脚本。")
     except (OSError, ValueError) as exc:

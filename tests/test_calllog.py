@@ -440,7 +440,7 @@ server.mcp.run(transport="stdio")
     async def run():
         async with stdio_client(params) as (r, w), ClientSession(r, w) as session:
             await session.initialize()
-            assert len((await session.list_tools()).tools) == 44
+            assert len((await session.list_tools()).tools) == 48
             assert not log.exists()
             for op, args in [
                 ("project_list", {"project_id": "demo"}),

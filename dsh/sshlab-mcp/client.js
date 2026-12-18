@@ -1,0 +1,367 @@
+window.__ModuleLoader__.load({
+  id: 'sshlab-mcp-dsh',
+  factory(require) {
+    const React = require('react')
+    const h = React.createElement
+    const NS = 'sshlabMcp'
+    const PANEL_ID = 'sshlab-mcp'
+    const CSS = [
+      '.sshlab-page{box-sizing:border-box;height:100%;min-height:0;overflow-y:auto;padding:calc(16px + var(--dsh-frame-top-clearance,0px)) 24px 32px;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-base)}',
+      '.sshlab-inner{max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:16px}',
+      '.sshlab-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}',
+      '.sshlab-title{font-size:20px;font-weight:600;line-height:28px;margin:0}',
+      '.sshlab-sub{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;margin:4px 0 0}',
+      '.sshlab-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
+      '.sshlab-btn{border:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:18px;border-radius:6px;height:28px;padding:0 10px;cursor:pointer}',
+      '.sshlab-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}',
+      '.sshlab-btn:disabled{opacity:.5;cursor:default}',
+      '.sshlab-primary{background:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-on-brand,#fff)}',
+      '.sshlab-card{border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1,var(--dsw-alias-bg-base));padding:14px}',
+      '.sshlab-section-title{font-size:14px;font-weight:600;margin:0}',
+      '.sshlab-section-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}',
+      '.sshlab-table-wrap{overflow-x:auto;border:1px solid var(--dsw-alias-border-l1);border-radius:8px}',
+      '.sshlab-table{border-collapse:collapse;width:100%;font-size:12px;line-height:18px}',
+      '.sshlab-table th{text-align:left;font-weight:600;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-1,var(--dsw-alias-bg-base));padding:7px 10px;white-space:nowrap;border-bottom:1px solid var(--dsw-alias-border-l1)}',
+      '.sshlab-table td{padding:7px 10px;border-bottom:1px solid var(--dsw-alias-border-l1);vertical-align:top}',
+      '.sshlab-table tr:last-child td{border-bottom:none}',
+      '.sshlab-mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;word-break:break-all}',
+      '.sshlab-dim{color:var(--dsw-alias-label-secondary)}',
+      '.sshlab-tag{display:inline-block;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;padding:0 7px;font-size:11px;line-height:18px;white-space:nowrap}',
+      '.sshlab-tag-ok{color:var(--dsw-alias-state-success-primary);border-color:var(--dsw-alias-state-success-primary)}',
+      '.sshlab-tag-warn{color:var(--dsw-alias-state-warning-primary);border-color:var(--dsw-alias-state-warning-primary)}',
+      '.sshlab-error,.sshlab-notice{border-radius:8px;padding:8px 12px;font-size:12px;line-height:18px;word-break:break-word}',
+      '.sshlab-error{color:var(--dsw-alias-state-error-primary);border:1px solid var(--dsw-alias-state-error-primary);background:var(--dsw-alias-bg-layer-1,var(--dsw-alias-bg-base))}',
+      '.sshlab-notice{color:var(--dsw-alias-state-success-primary);border:1px solid var(--dsw-alias-state-success-primary)}',
+      '.sshlab-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:12px}',
+      '.sshlab-field{display:flex;flex-direction:column;gap:4px;font-size:12px}',
+      '.sshlab-field label{color:var(--dsw-alias-label-secondary)}',
+      '.sshlab-input{box-sizing:border-box;width:100%;height:30px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;padding:0 8px;outline:none}',
+      '.sshlab-input:focus{border-color:var(--dsw-alias-brand-primary)}',
+      '.sshlab-wide{grid-column:1/-1}',
+      '.sshlab-perms{display:flex;flex-wrap:wrap;gap:10px;font-size:12px}',
+      '.sshlab-check{display:inline-flex;align-items:center;gap:4px;cursor:pointer}',
+      '.sshlab-actions{display:flex;flex-direction:column;gap:4px;align-items:flex-start}',
+      '.sshlab-meta{font-size:12px;line-height:19px;color:var(--dsw-alias-label-secondary);display:flex;flex-direction:column;gap:3px}',
+      '.sshlab-hint{font-size:11px;line-height:17px;color:var(--dsw-alias-label-secondary)}',
+      '.sshlab-empty{padding:16px;color:var(--dsw-alias-label-secondary);font-size:12px}',
+      '.sshlab-pwbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;padding:8px 10px;border:1px dashed var(--dsw-alias-border-l2);border-radius:8px;font-size:12px}',
+    ].join('\n')
+    const DICT = {
+      zh: {
+        panel: 'SSH 实验环境', title: 'SSH 实验环境', subtitle: '在本机配置 sshlab-mcp 的服务器与项目；SSH 密码只在本机保存。',
+        refresh: '刷新', loading: '正在读取配置…', working: '正在处理…',
+        servers: '服务器', projects: '项目', addServer: '添加服务器', addProject: '添加项目',
+        alias: '别名', name: '名称', host: '主机', port: '端口', username: '用户名', password: 'SSH 密码',
+        permissions: '权限', credential: '凭据', configured: '已配置', notConfigured: '未配置', unknown: '未知',
+        default: '默认', yes: '是', no: '否', actions: '操作', setPassword: '设置密码', test: '测试连接',
+        setDefault: '设为默认', savePassword: '保存密码', cancel: '取消', submit: '保存', close: '关闭',
+        serverAdded: '服务器已添加。', projectAdded: '项目已添加。', passwordSaved: '密码已更新。',
+        defaultSwitched: '默认服务器已切换。', testOk: '连接成功', testFailed: '连接失败',
+        optionalPassword: 'SSH 密码（可留空，稍后在本机终端录入）', passwordHint: '密码不会显示，也不会写入 DSH 日志或配置文件。',
+        passwordPlaceholder: '输入 SSH 密码',
+        localRoot: '本机目录', remoteRoot: '远端根目录', python: '远端 Python 路径', serversLabel: '允许的服务器',
+        primary: '主代码分组', localCode: '本机代码相对目录', remoteCode: '远端代码相对目录', datasets: '数据集目录（可选）',
+        permissionsHint: '项目权限默认包含 READ 与 INDEX；勾选其它能力才能同步、传输或启动训练。',
+        service: '服务入口', configHome: '配置目录', pointer: 'DSH 路径配置', pointerOk: '已配置', pointerMissing: '未配置',
+        noServers: '还没有登记服务器。', noProjects: '还没有登记项目。',
+        addServerTitle: '添加服务器', addProjectTitle: '添加项目',
+        passwordFor: '为服务器设置密码：', needPassword: '请输入密码。',
+        projectId: '项目编号', projectIdHint: '小写字母开头，可包含数字、下划线和横线。',
+        localRootHint: '本机已有的项目目录绝对路径。', remoteRootHint: '远端已存在的绝对路径，例如 /srv/project。',
+        pythonHint: '远端 Linux 上已有的 Python 解释器绝对路径。',
+        serversAll: '全部', permsHint: '权限来自项目与服务器设置的交集。',
+        testSummary: '连接成功', gpu: 'GPU', operationFailed: '操作失败', done: '完成',
+      },
+      en: {
+        panel: 'SSH lab', title: 'SSH lab environment', subtitle: 'Configure sshlab-mcp servers and projects locally. SSH passwords stay on this computer.',
+        refresh: 'Refresh', loading: 'Loading configuration…', working: 'Working…',
+        servers: 'Servers', projects: 'Projects', addServer: 'Add server', addProject: 'Add project',
+        alias: 'Alias', name: 'Name', host: 'Host', port: 'Port', username: 'Username', password: 'SSH password',
+        permissions: 'Permissions', credential: 'Credential', configured: 'Configured', notConfigured: 'Not configured', unknown: 'Unknown',
+        default: 'Default', yes: 'Yes', no: 'No', actions: 'Actions', setPassword: 'Set password', test: 'Test connection',
+        setDefault: 'Set default', savePassword: 'Save password', cancel: 'Cancel', submit: 'Save', close: 'Close',
+        serverAdded: 'Server added.', projectAdded: 'Project added.', passwordSaved: 'Password updated.',
+        defaultSwitched: 'Default server changed.', testOk: 'Connection succeeded', testFailed: 'Connection failed',
+        optionalPassword: 'SSH password (optional; enter it later in a local terminal)', passwordHint: 'The password is never displayed or written to DSH logs or configuration files.',
+        passwordPlaceholder: 'Enter SSH password',
+        localRoot: 'Local directory', remoteRoot: 'Remote root', python: 'Remote Python path', serversLabel: 'Allowed servers',
+        primary: 'Primary group', localCode: 'Local code subdirectory', remoteCode: 'Remote code subdirectory', datasets: 'Dataset directory (optional)',
+        permissionsHint: 'Projects start with READ and INDEX; select more capabilities for sync, transfer, or training.',
+        service: 'Service entry', configHome: 'Config directory', pointer: 'DSH path pointer', pointerOk: 'Configured', pointerMissing: 'Not configured',
+        noServers: 'No servers registered yet.', noProjects: 'No projects registered yet.',
+        addServerTitle: 'Add server', addProjectTitle: 'Add project',
+        passwordFor: 'Set password for server:', needPassword: 'Enter a password.',
+        projectId: 'Project ID', projectIdHint: 'Lowercase letters, digits, underscores, and hyphens.',
+        localRootHint: 'Absolute path of an existing local project directory.', remoteRootHint: 'Absolute remote path such as /srv/project.',
+        pythonHint: 'Absolute path of an existing Python interpreter on the remote host.',
+        serversAll: 'All', permsHint: 'Effective grants are the intersection of project and server permissions.',
+        testSummary: 'Connection succeeded', gpu: 'GPU', operationFailed: 'Operation failed', done: 'Done',
+      },
+    }
+    async function api(action, payload) {
+      const res = await fetch('/sshlab-mcp/api/' + action, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload || {}),
+      })
+      let data = null
+      try { data = await res.json() } catch (e) { /* not JSON */ }
+      if (!res.ok) throw new Error((data && data.error) || ('HTTP ' + res.status))
+      if (!data || data.ok === false) throw new Error((data && data.error) || 'Request failed')
+      return data
+    }
+    function PanelIcon(props) {
+      const size = (props && props.size) || 16
+      return h('svg', { width: size, height: size, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
+        h('rect', { x: 1.75, y: 2.75, width: 12.5, height: 10.5, rx: 2 }),
+        h('path', { d: 'M4.5 6.25 6.25 7.75 4.5 9.25' }),
+        h('path', { d: 'M7.5 9.5h3.5' })
+      )
+    }
+    function blankServer(caps) {
+      return { alias: '', name: '', host: '', port: '22', username: '', password: '', permissions: (caps || []).slice() }
+    }
+    function blankProject() {
+      return { new_project_id: '', name: '', local_root: '', remote_root: '', python: '', servers: [], permissions: ['READ', 'INDEX'], primary: 'src', local_code: '.', remote_code: 'src', datasets: '' }
+    }
+    function createPage(t) {
+      return function Page() {
+        const [data, setData] = React.useState(null)
+        const [error, setError] = React.useState('')
+        const [notice, setNotice] = React.useState('')
+        const [loading, setLoading] = React.useState(true)
+        const [working, setWorking] = React.useState('')
+        const [showServer, setShowServer] = React.useState(false)
+        const [showProject, setShowProject] = React.useState(false)
+        const [serverForm, setServerForm] = React.useState(blankServer([]))
+        const [projectForm, setProjectForm] = React.useState(blankProject())
+        const [pwAlias, setPwAlias] = React.useState('')
+        const [pwValue, setPwValue] = React.useState('')
+        async function load() {
+          setLoading(true)
+          try { const res = await api('status', {}); setData(res); setError('') }
+          catch (e) { setError((e && e.message) || String(e)) }
+          finally { setLoading(false) }
+        }
+        React.useEffect(() => { load() }, [])
+        async function run(action, payload, okText) {
+          setWorking(action); setError(''); setNotice('')
+          try {
+            const res = await api(action, payload)
+            setNotice(okText || t('done'))
+            await load()
+            return res
+          } catch (e) {
+            setError((e && e.message) || String(e))
+            return null
+          } finally { setWorking('') }
+        }
+        function capabilities() { return (data && data.capabilities) || [] }
+        function toggle(list, value) {
+          return list.includes(value) ? list.filter((x) => x !== value) : list.concat([value])
+        }
+        function setServerField(field, value) { setServerForm((old) => Object.assign({}, old, { [field]: value })) }
+        function setProjectField(field, value) { setProjectForm((old) => Object.assign({}, old, { [field]: value })) }
+        function openServerForm() {
+          setServerForm(blankServer(capabilities()))
+          setShowServer(true)
+        }
+        async function submitServer(event) {
+          event.preventDefault()
+          const payload = {
+            alias: serverForm.alias.trim(), name: serverForm.name.trim(), host: serverForm.host.trim(),
+            port: Number(serverForm.port || 22), username: serverForm.username.trim(),
+            permissions: serverForm.permissions,
+          }
+          const password = serverForm.password
+          if (password) payload.password = password
+          setServerForm((old) => Object.assign({}, old, { password: '' }))
+          const result = await run('server_add', payload, t('serverAdded'))
+          if (result) { setShowServer(false); setServerForm(blankServer(capabilities())) }
+        }
+        async function submitProject(event) {
+          event.preventDefault()
+          const payload = {
+            new_project_id: projectForm.new_project_id.trim(), name: projectForm.name.trim(),
+            local_root: projectForm.local_root.trim(), remote_root: projectForm.remote_root.trim(),
+            python: projectForm.python.trim(), servers: projectForm.servers,
+            permissions: projectForm.permissions, primary: projectForm.primary.trim() || 'src',
+            local_code: projectForm.local_code.trim() || '.', remote_code: projectForm.remote_code.trim() || 'src',
+            datasets: projectForm.datasets.trim(),
+          }
+          const result = await run('project_add', payload, t('projectAdded'))
+          if (result) { setShowProject(false); setProjectForm(blankProject()) }
+        }
+        async function savePassword(event) {
+          event.preventDefault()
+          const alias = pwAlias
+          const value = pwValue
+          setPwValue('')
+          if (!alias || !value) { setError(t('needPassword')); return }
+          const result = await run('server_password', { alias, password: value }, t('passwordSaved'))
+          if (result) setPwAlias('')
+        }
+        async function testAlias(alias) {
+          const res = await run('server_test', { alias }, t('testOk'))
+          if (res) setNotice(t('testOk') + ': ' + alias + ' · ' + t('gpu') + ' ' + (res.gpu_count || 0))
+        }
+        async function switchAlias(alias) {
+          await run('server_switch', { alias }, t('defaultSwitched'))
+        }
+        function permissionBoxes(list, onChange, disabled) {
+          return h('div', { className: 'sshlab-perms' }, capabilities().map((cap) =>
+            h('label', { key: cap, className: 'sshlab-check' },
+              h('input', { type: 'checkbox', checked: list.includes(cap), disabled, onChange: () => onChange(toggle(list, cap)) }),
+              cap
+            )
+          ))
+        }
+        function field(label, value, onChange, options) {
+          const opts = options || {}
+          return h('div', { className: 'sshlab-field' + (opts.wide ? ' sshlab-wide' : '') },
+            h('label', null, label),
+            h('input', { className: 'sshlab-input', value, onChange: (e) => onChange(e.target.value), placeholder: opts.placeholder || '', type: opts.type || 'text', autoComplete: opts.autoComplete || 'off', disabled: !!working }),
+            opts.hint ? h('div', { className: 'sshlab-hint' }, opts.hint) : null
+          )
+        }
+        function renderServerForm() {
+          if (!showServer) return null
+          return h('form', { className: 'sshlab-card', onSubmit: submitServer },
+            h('div', { className: 'sshlab-section-head' }, h('h3', { className: 'sshlab-section-title' }, t('addServerTitle')), h('button', { type: 'button', className: 'sshlab-btn', onClick: () => setShowServer(false), disabled: !!working }, t('close'))),
+            h('div', { className: 'sshlab-form' },
+              field(t('alias'), serverForm.alias, (v) => setServerField('alias', v), { placeholder: 'lab' }),
+              field(t('name'), serverForm.name, (v) => setServerField('name', v)),
+              field(t('host'), serverForm.host, (v) => setServerField('host', v), { placeholder: 'gpu.example.com' }),
+              field(t('port'), serverForm.port, (v) => setServerField('port', v), { placeholder: '22' }),
+              field(t('username'), serverForm.username, (v) => setServerField('username', v)),
+              field(t('optionalPassword'), serverForm.password, (v) => setServerField('password', v), { type: 'password', autoComplete: 'new-password', hint: t('passwordHint') }),
+            ),
+            h('div', { className: 'sshlab-field sshlab-wide', style: { marginTop: '10px' } }, h('label', null, t('permissions')), permissionBoxes(serverForm.permissions, (v) => setServerField('permissions', v), !!working)),
+            h('div', { className: 'sshlab-row', style: { marginTop: '12px' } }, h('button', { type: 'submit', className: 'sshlab-btn sshlab-primary', disabled: !!working }, t('submit')))
+          )
+        }
+        function renderProjectForm() {
+          if (!showProject) return null
+          const aliases = ((data && data.servers) || []).map((row) => row.server_id)
+          return h('form', { className: 'sshlab-card', onSubmit: submitProject },
+            h('div', { className: 'sshlab-section-head' }, h('h3', { className: 'sshlab-section-title' }, t('addProjectTitle')), h('button', { type: 'button', className: 'sshlab-btn', onClick: () => setShowProject(false), disabled: !!working }, t('close'))),
+            h('div', { className: 'sshlab-form' },
+              field(t('projectId'), projectForm.new_project_id, (v) => setProjectField('new_project_id', v), { placeholder: 'demo', hint: t('projectIdHint') }),
+              field(t('name'), projectForm.name, (v) => setProjectField('name', v)),
+              field(t('localRoot'), projectForm.local_root, (v) => setProjectField('local_root', v), { placeholder: 'C:/Work/demo', hint: t('localRootHint') }),
+              field(t('remoteRoot'), projectForm.remote_root, (v) => setProjectField('remote_root', v), { placeholder: '/srv/demo', hint: t('remoteRootHint') }),
+              field(t('python'), projectForm.python, (v) => setProjectField('python', v), { placeholder: '/usr/bin/python3', hint: t('pythonHint') }),
+              field(t('datasets'), projectForm.datasets, (v) => setProjectField('datasets', v)),
+              field(t('primary'), projectForm.primary, (v) => setProjectField('primary', v)),
+              field(t('localCode'), projectForm.local_code, (v) => setProjectField('local_code', v)),
+              field(t('remoteCode'), projectForm.remote_code, (v) => setProjectField('remote_code', v)),
+            ),
+            h('div', { className: 'sshlab-field sshlab-wide', style: { marginTop: '10px' } }, h('label', null, t('serversLabel')),
+              aliases.length ? h('div', { className: 'sshlab-perms' }, aliases.map((alias) => h('label', { key: alias, className: 'sshlab-check' },
+                h('input', { type: 'checkbox', checked: projectForm.servers.includes(alias), disabled: !!working, onChange: () => setProjectField('servers', toggle(projectForm.servers, alias)) }), alias)))
+                : h('div', { className: 'sshlab-hint' }, t('noServers'))),
+            h('div', { className: 'sshlab-field sshlab-wide', style: { marginTop: '10px' } }, h('label', null, t('permissions')), permissionBoxes(projectForm.permissions, (v) => setProjectField('permissions', v), !!working), h('div', { className: 'sshlab-hint' }, t('permissionsHint'))),
+            h('div', { className: 'sshlab-row', style: { marginTop: '12px' } }, h('button', { type: 'submit', className: 'sshlab-btn sshlab-primary', disabled: !!working }, t('submit')))
+          )
+        }
+        function renderServers() {
+          const rows = (data && data.servers) || []
+          return h('section', { className: 'sshlab-card' },
+            h('div', { className: 'sshlab-section-head' },
+              h('h2', { className: 'sshlab-section-title' }, t('servers')),
+              h('div', { className: 'sshlab-row' },
+                h('button', { type: 'button', className: 'sshlab-btn sshlab-primary', onClick: openServerForm, disabled: !!working }, t('addServer')),
+                h('button', { type: 'button', className: 'sshlab-btn', onClick: load, disabled: loading || !!working }, t('refresh'))
+              )
+            ),
+            renderServerForm(),
+            pwAlias ? h('form', { className: 'sshlab-pwbar', onSubmit: savePassword },
+              h('span', null, t('passwordFor') + ' ' + pwAlias),
+              h('input', { className: 'sshlab-input', style: { maxWidth: '240px' }, type: 'password', autoComplete: 'new-password', value: pwValue, placeholder: t('passwordPlaceholder'), onChange: (e) => setPwValue(e.target.value), disabled: !!working }),
+              h('button', { type: 'submit', className: 'sshlab-btn sshlab-primary', disabled: !!working }, t('savePassword')),
+              h('button', { type: 'button', className: 'sshlab-btn', onClick: () => { setPwAlias(''); setPwValue('') }, disabled: !!working }, t('cancel'))
+            ) : null,
+            rows.length ? h('div', { className: 'sshlab-table-wrap' }, h('table', { className: 'sshlab-table' },
+              h('thead', null, h('tr', null, [t('alias'), t('name'), t('host'), t('port'), t('username'), t('permissions'), t('credential'), t('default'), t('actions')].map((label, i) => h('th', { key: i }, label)))),
+              h('tbody', null, rows.map((row) => h('tr', { key: row.server_id },
+                h('td', { className: 'sshlab-mono' }, row.server_id),
+                h('td', null, row.name),
+                h('td', { className: 'sshlab-mono' }, row.host),
+                h('td', null, String(row.port)),
+                h('td', { className: 'sshlab-mono' }, row.username),
+                h('td', null, (row.permissions || []).join(', ')),
+                h('td', null, row.credential_configured === true ? h('span', { className: 'sshlab-tag sshlab-tag-ok' }, t('configured')) : row.credential_configured === false ? h('span', { className: 'sshlab-tag sshlab-tag-warn' }, t('notConfigured')) : h('span', { className: 'sshlab-tag' }, t('unknown'))),
+                h('td', null, row.active ? h('span', { className: 'sshlab-tag sshlab-tag-ok' }, t('yes')) : t('no')),
+                h('td', null, h('div', { className: 'sshlab-actions' },
+                  h('button', { type: 'button', className: 'sshlab-btn', disabled: !!working, onClick: () => { setPwAlias(row.server_id); setPwValue('') } }, t('setPassword')),
+                  h('button', { type: 'button', className: 'sshlab-btn', disabled: !!working, onClick: () => testAlias(row.server_id) }, t('test')),
+                  row.active ? null : h('button', { type: 'button', className: 'sshlab-btn', disabled: !!working, onClick: () => switchAlias(row.server_id) }, t('setDefault'))
+                ))
+              )))
+            )) : h('div', { className: 'sshlab-empty' }, t('noServers'))
+          )
+        }
+        function renderProjects() {
+          const rows = (data && data.projects) || []
+          return h('section', { className: 'sshlab-card' },
+            h('div', { className: 'sshlab-section-head' },
+              h('h2', { className: 'sshlab-section-title' }, t('projects')),
+              h('button', { type: 'button', className: 'sshlab-btn sshlab-primary', onClick: () => { setProjectForm(blankProject()); setShowProject(true) }, disabled: !!working || loading }, t('addProject'))
+            ),
+            renderProjectForm(),
+            rows.length ? h('div', { className: 'sshlab-table-wrap' }, h('table', { className: 'sshlab-table' },
+              h('thead', null, h('tr', null, [t('projectId'), t('name'), t('localRoot'), t('remoteRoot'), t('python'), t('serversLabel'), t('permissions')].map((label, i) => h('th', { key: i }, label)))),
+              h('tbody', null, rows.map((row) => h('tr', { key: row.project_id },
+                h('td', { className: 'sshlab-mono' }, row.project_id),
+                h('td', null, row.name),
+                h('td', { className: 'sshlab-mono' }, row.local_root),
+                h('td', { className: 'sshlab-mono' }, row.remote_root),
+                h('td', { className: 'sshlab-mono' }, row.python),
+                h('td', null, (row.servers || []).length ? row.servers.join(', ') : t('serversAll')),
+                h('td', null, (row.permissions || []).join(', '))
+              )))
+            )) : h('div', { className: 'sshlab-empty' }, t('noProjects'))
+          )
+        }
+        const pointer = data && data.dsh_pointer
+        return h('div', { className: 'sshlab-page' },
+          h('style', null, CSS),
+          h('div', { className: 'sshlab-inner' },
+            h('div', { className: 'sshlab-head' },
+              h('div', null,
+                h('h1', { className: 'sshlab-title' }, t('title')),
+                h('p', { className: 'sshlab-sub' }, t('subtitle'))
+              ),
+              working ? h('div', { className: 'sshlab-dim' }, t('working')) : (loading ? h('div', { className: 'sshlab-dim' }, t('loading')) : null)
+            ),
+            error ? h('div', { className: 'sshlab-error', role: 'alert' }, error) : null,
+            notice ? h('div', { className: 'sshlab-notice', role: 'status' }, notice) : null,
+            data ? h('div', { className: 'sshlab-card sshlab-meta' },
+              h('div', null, h('strong', null, t('service') + ': '), h('span', { className: 'sshlab-mono' }, (data.service && data.service.entry) || '')),
+              h('div', null, h('strong', null, t('configHome') + ': '), h('span', { className: 'sshlab-mono' }, (data.paths && (data.paths.config_home || data.paths.servers)) || '')),
+              h('div', null, h('strong', null, t('pointer') + ': '), pointer && pointer.exists ? h('span', { className: 'sshlab-tag sshlab-tag-ok' }, t('pointerOk')) : h('span', { className: 'sshlab-tag sshlab-tag-warn' }, t('pointerMissing')), h('span', { className: 'sshlab-dim' }, '  ' + (pointer ? pointer.path : '')),
+                pointer && !pointer.exists ? h('div', { className: 'sshlab-hint' }, 'python scripts/register_dsh.py --config-only') : null)
+            ) : null,
+            data && data.warnings && data.warnings.length ? data.warnings.map((warning, i) => h('div', { key: i, className: 'sshlab-error' }, warning)) : null,
+            data ? renderServers() : (loading ? h('div', { className: 'sshlab-dim' }, t('loading')) : null),
+            data ? renderProjects() : null
+          )
+        )
+      }
+    }
+    return {
+      inject: ['slots', 'locale'],
+      apply(ctx) {
+        ctx.effect(() => ctx.locale.register(NS, DICT), 'sshlab-mcp-dsh: locale')
+        const t = ctx.locale.bind(NS)
+        ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+          name: 'sidebar.panellist', id: PANEL_ID, order: 30, label: () => t('panel'), locale: NS,
+        }, PanelIcon))
+        ctx.slots.inject('main', () => ctx.slots.register({
+          name: 'main', key: PANEL_ID,
+        }, createPage(t)))
+      },
+    }
+  },
+})

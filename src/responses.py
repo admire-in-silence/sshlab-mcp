@@ -22,6 +22,16 @@ from structure import encode
 from worker import JOB_FIELDS
 
 Detail = Literal["compact", "detail", "full"]
+LOCAL_CONFIG_TOOLS = frozenset(
+    {
+        "project_list",
+        "server_list",
+        "config_status",
+        "client_config",
+        "project_add",
+        "server_add",
+    }
+)
 Source = Literal["auto", "cache", "live"]
 _pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="ssh")
 _priority = ThreadPoolExecutor(max_workers=4, thread_name_prefix="jobs")
@@ -316,7 +326,7 @@ def registrar(mcp):
                     from ledger import request
 
                     project = projects.choose(projects.catalog(), requested)
-                    if name not in ("server_list", "project_list"):
+                    if name not in LOCAL_CONFIG_TOOLS:
                         projects.require(project)
                     with projects.bind(project), request():
                         outcome = invoke()
@@ -353,7 +363,7 @@ def registrar(mcp):
                 from ledger import for_profile
 
                 alias = kw.get("server_id", "")
-                discover = name in ("server_list", "project_list") or (
+                discover = name in LOCAL_CONFIG_TOOLS or (
                     name == "server_overview" and kw.get("all_servers") and not alias
                 )
                 if not discover:
@@ -472,6 +482,10 @@ def registrar(mcp):
                         in {
                             "server_list",
                             "project_list",
+                            "config_status",
+                            "client_config",
+                            "project_add",
+                            "server_add",
                             "workspace_configure",
                             "transfer_status",
                             "transfer_pause",

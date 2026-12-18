@@ -1,7 +1,10 @@
 # Resolves paths from SSHLAB_MCP_PYTHON / SSHLAB_MCP_ENTRY, or from
 # ~/.sshlab-mcp/dsh.json written by sshlab-mcp's scripts/register_dsh.py.
-# scripts/register_dsh.py can also generate a bundle with literal paths.
+# The sshlab-mcp-dsh row provides the Web configuration page and uses the
+# same pointer; the mcp-client row exposes the stdio MCP tools.
 - insert:
+    - id: sshlab-mcp-dsh
+      name: sshlab-mcp-dsh
     - id: sshlab-mcp
       name: '@deepseek-ai/dsh-mcp-client'
       config:

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "SSH lab MCP connection",
-    "description": "Connects the local sshlab-mcp stdio server so the agent can inspect and manage registered SSH projects, remote files, transfers and training jobs through mcp__sshlab_mcp__* tools. Requires a local sshlab-mcp installation with Python 3.11 and registered projects. Call project_list and server_list first and pass project_id across projects. Tools load on demand through mcp__sshlab_mcp__load_tools. Passwords stay in Windows Credential Manager and call logs stay local. Turning the bundle off removes the tools."
+    "description": "Connects the local sshlab-mcp stdio server and adds an SSH lab page in the sidebar to configure servers and projects from DSH. The agent gets mcp__sshlab_mcp__* tools, including config_status, client_config, project_add and server_add; 48 tools load on demand through mcp__sshlab_mcp__load_tools. Requires an sshlab-mcp source installation with Python 3.11 and its path pointer in ~/.sshlab-mcp/dsh.json. Passwords are entered locally and stay in Windows Credential Manager; the page API is authenticated by DSH and call logs stay local. Turning the bundle off removes the tools and the page."
   }
 }

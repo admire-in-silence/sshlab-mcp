@@ -39,7 +39,7 @@ async def verify(options):
         await session.initialize()
         tools = {t.name: t.inputSchema for t in (await session.list_tools()).tools}
         assert (
-            len(tools) == 44
+            len(tools) == 48
             and {
                 "project_list",
                 "server_list",

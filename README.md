@@ -1,6 +1,6 @@
 # sshlab-mcp
 
-[使用与配置](docs/GUIDE.md) · [44 个接口](docs/API.md) · [项目示例](examples/projects.example.toml) · [服务器示例](examples/servers.example.toml) · [升级与回滚](docs/UPGRADE.md) · [验收记录](docs/TEST_REPORT.md)
+[使用与配置](docs/GUIDE.md) · [48 个接口](docs/API.md) · [项目示例](examples/projects.example.toml) · [服务器示例](examples/servers.example.toml) · [升级与回滚](docs/UPGRADE.md) · [验收记录](docs/TEST_REPORT.md)
 
 sshlab-mcp 是一个通过 SSH 管理 Linux 服务器上代码、数据与训练任务的 MCP 服务。MCP、配置解析、SQLite、队列调度和通知均在本机运行；远端只使用已有的 Python 和 SSH 访问，无需安装常驻服务。
 
@@ -37,7 +37,7 @@ bash "$ssh_mcp" --project demo --all --once
 
 ## 在 DeepSeek Harness（DSH）中使用
 
-[dsh/sshlab-mcp](dsh/sshlab-mcp/) 是一个纯配置的 DSH 组合包（bundle），只插入 DSH 自带的 `@deepseek-ai/dsh-mcp-client` 并通过 stdio 连接同一个 `src/launch.py` 入口。生成连接包并安装到指定 profile：
+[dsh/sshlab-mcp](dsh/sshlab-mcp/README.md) 是 DSH 插件包（bundle）：通过 DSH 自带的 `@deepseek-ai/dsh-mcp-client` 以 stdio 连接同一个 `src/launch.py` 入口，并在 DSH 侧边栏增加 **SSH 实验环境** 页面，用表格配置服务器和项目。生成连接包并安装到指定 profile：
 
 ```bash
 .venv/Scripts/python.exe -IB -X utf8 scripts/register_dsh.py --profile web --install
@@ -47,7 +47,7 @@ bash "$ssh_mcp" --project demo --all --once
 
 也可以从 npm 安装已发布的连接包：先运行 `.venv/Scripts/python.exe -IB -X utf8 scripts/register_dsh.py --config-only` 写入 `~/.sshlab-mcp/dsh.json`，再执行 `dsh plugin --profile web add sshlab-mcp-dsh`。此时无需设置环境变量；如设置了 `SSHLAB_MCP_PYTHON` / `SSHLAB_MCP_ENTRY`，环境变量优先。
 
-连接包默认按需加载 44 个工具（`toolLoading: on-demand`），模型通过 `mcp__sshlab_mcp__load_tools` 取用；在 DSH 中同样先用 `project_list`、`server_list`，跨项目时显式传 `project_id`。移动仓库或重建 `.venv` 后重新运行脚本。
+连接包默认按需加载 48 个工具（`toolLoading: on-demand`），模型通过 `mcp__sshlab_mcp__load_tools` 取用；在 DSH 中同样先用 `project_list`、`server_list`，跨项目时显式传 `project_id`。打开侧边栏 **SSH 实验环境** 可添加/查看服务器与项目、录入 SSH 密码、测试连接和切换默认服务器；其他 agent 也可通过 MCP 的 `config_status`、`client_config`、`project_add`、`server_add` 查看和登记配置（SSH 密码不经过 MCP）。移动仓库或重建 `.venv` 后重新运行脚本。
 
 其他 MCP 客户端（Codex、Claude Code 等）共用同一个 stdio 入口，通用配置与注意事项见 [MCP 客户端接入](docs/MCP_CLIENTS.md)。
 
@@ -72,7 +72,7 @@ bash "$PWD/sshlab-mcp.sh" projects
 | `docs/` | [使用指南](docs/GUIDE.md)、[接口手册](docs/API.md)、[MCP 客户端接入](docs/MCP_CLIENTS.md)、[数据库](docs/DATABASE.md)、[升级与回滚](docs/UPGRADE.md)、[验收记录](docs/TEST_REPORT.md) |
 | `examples/` | [项目示例](examples/projects.example.toml)、[服务器示例](examples/servers.example.toml)，只供对照 |
 | `scripts/` | [注册](scripts/register.py)、[DSH 注册](scripts/register_dsh.py)、[部署验证](scripts/verify.py)、[性能测量](scripts/benchmarks.py) |
-| `dsh/` | [DSH 连接包](dsh/sshlab-mcp/)，纯配置 bundle |
+| `dsh/` | [DSH 插件包](dsh/sshlab-mcp/README.md)，MCP 连接与 Web 配置页面 |
 | `tests/` | 离线回归测试和 [Git Bash 启动测试](tests/test_launcher.sh) |
 | `requirements/` | [运行依赖](requirements/requirements.txt)、[开发依赖](requirements/requirements-dev.txt)、[锁定版本](requirements/requirements-lock.txt) |
 | `.venv/` | 这套程序专用的 Python 环境（本地创建，不纳入版本控制） |

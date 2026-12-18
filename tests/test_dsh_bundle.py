@@ -49,8 +49,12 @@ def test_generate_writes_bundle_with_resolved_paths(tmp_path):
     rows = yaml.safe_load(
         (destination / "cordis.patch.yml").read_text(encoding="utf-8")
     )
-    row = rows[0]["insert"][0]
-    assert row["id"] == "sshlab-mcp"
+    inserted = {row["id"]: row for row in rows[0]["insert"]}
+    assert inserted["sshlab-mcp-dsh"] == {
+        "id": "sshlab-mcp-dsh",
+        "name": "sshlab-mcp-dsh",
+    }
+    row = inserted["sshlab-mcp"]
     assert row["name"] == "@deepseek-ai/dsh-mcp-client"
     config = row["config"]
     assert config["serverName"] == "sshlab_mcp"
@@ -70,6 +74,8 @@ def test_generate_writes_bundle_with_resolved_paths(tmp_path):
     ).read_bytes()
     assert (destination / "locale" / "zh.json").is_file()
     assert (destination / "icon.svg").is_file()
+    assert (destination / "index.js").is_file()
+    assert (destination / "client.js").is_file()
 
 
 def test_generate_accepts_custom_interpreter(tmp_path):
@@ -81,11 +87,10 @@ def test_generate_accepts_custom_interpreter(tmp_path):
     rows = yaml.safe_load(
         (destination / "cordis.patch.yml").read_text(encoding="utf-8")
     )
-    config = rows[0]["insert"][0]["config"]
+    row = next(x for x in rows[0]["insert"] if x["id"] == "sshlab-mcp")
+    config = row["config"]
     assert config["command"] == other.resolve().as_posix()
-    assert config["args"][-1] == (
-        folder / "src" / "launch.py"
-    ).resolve().as_posix()
+    assert config["args"][-1] == (folder / "src" / "launch.py").resolve().as_posix()
 
 
 def test_generate_requires_interpreter(tmp_path):
@@ -106,9 +111,7 @@ def test_install_uses_official_dsh_plugin_command(tmp_path):
         calls.append((command, check))
         return subprocess.CompletedProcess(command, 0)
 
-    register_dsh.install(
-        destination, "web", dsh="C:/tools/dsh.cmd", runner=runner
-    )
+    register_dsh.install(destination, "web", dsh="C:/tools/dsh.cmd", runner=runner)
     assert calls == [
         (
             [

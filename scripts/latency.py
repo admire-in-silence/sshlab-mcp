@@ -43,7 +43,7 @@ servers=["lab"]
     ):
         await client.initialize()
         print("startup ms", round((time.perf_counter() - start) * 1000, 2))
-        assert len((await client.list_tools()).tools) == 44
+        assert len((await client.list_tools()).tools) == 48
         print("through list_tools ms", round((time.perf_counter() - start) * 1000, 2))
         probes = {
             "workspace_status": {"source": "cache"},
