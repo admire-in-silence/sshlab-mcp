@@ -299,14 +299,15 @@ export function apply(ctx, config) {
   const logTerminalEnabled = !config || config.mcpLogTerminal !== false
   if (logTerminalEnabled) {
     ctx.on('session/event', (session, event) => {
-      if (!event || event.type !== 'tool/call') return
+      if (!event) return
+      if (event.type !== 'tool/call' && event.type !== 'tool/ptc-dispatch-start' && event.type !== 'tool/ptc-dispatch') return
       const data = event.data
       if (!data || !isSshlabMcpTool(data.name)) return
       void openLogTerminal(ctx, session)
-    })
+    }, { global: true })
     ctx.on('session/disposed', (session) => {
       if (session && typeof session.id === 'string') logTerminalSessions.delete(session.id)
-    })
+    }, { global: true })
   }
   const logTerminalStatus = !config || config.mcpLogTerminal !== false
   const webServer = ctx.get('webServer')
