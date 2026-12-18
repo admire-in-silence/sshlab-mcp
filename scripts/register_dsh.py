@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / "dsh" / "sshlab-mcp"
 BUNDLE = ROOT / ".runtime" / "dsh-sshlab-mcp"
+POINTER = Path.home() / ".sshlab-mcp" / "dsh.json"
 PROFILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 REQUIRED = (
     "package.json",
@@ -60,6 +61,21 @@ def patch_text(entry):
     return "\n".join(lines) + "\n"
 
 
+def write_pointer(folder, python=None, path=POINTER):
+    """Record the interpreter and entry point for the npm-installed bundle."""
+    entry = registration(folder, python)
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = {
+        "python": entry["command"],
+        "entry": entry["args"][-1],
+    }
+    path.write_text(
+        json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    return path
+
+
 def generate(template, folder, destination, python=None):
     template = Path(template)
     destination = Path(destination)
@@ -106,10 +122,22 @@ def main():
         "--python", help="sshlab-mcp 使用的 Python 解释器，默认仓库内 .venv。"
     )
     parser.add_argument("--dsh", help="dsh 可执行文件路径，默认从 PATH 查找。")
+    parser.add_argument(
+        "--config-only",
+        action="store_true",
+        help="只写入 DSH 路径配置，不生成或安装本地连接包。",
+    )
     args = parser.parse_args()
     try:
+        if args.config_only:
+            pointer = write_pointer(ROOT, args.python)
+            print(f"已写入 DSH 路径配置：{pointer}")
+            print("现在可以安装 npm 包 sshlab-mcp-dsh，无需设置环境变量。")
+            return
         destination = generate(TEMPLATE, ROOT, BUNDLE, args.python)
+        pointer = write_pointer(ROOT, args.python)
         print(f"已生成 DSH 连接包：{destination}")
+        print(f"已写入 DSH 路径配置：{pointer}")
         profile = args.profile or os.getenv("DSH_PROFILE")
         dsh = args.dsh or "dsh"
         if args.install:

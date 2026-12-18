@@ -45,7 +45,7 @@ sshlab-mcp 通过 `src/launch.py` 提供标准 stdio MCP 服务，所有客户�
 
 省略 `--install` 时只生成 `.runtime/dsh-sshlab-mcp/` 并打印 `dsh plugin --profile <profile> add <目录>` 命令；也可以在 DSH 的 **Plugins → Add plugin** 中选择该目录。需要自定义解释器时传 `--python <路径>`。连接包默认 `toolLoading: on-demand`，44 个工具不会全部进入每次请求，模型通过 `mcp__sshlab_mcp__load_tools` 按需加载；想始终显示全部工具可把生成的 `cordis.patch.yml` 中该行改为 `eager`。
 
-移动仓库或重建 `.venv` 后需要重新运行脚本。如果通过 npm/git 分发 `dsh/sshlab-mcp/` 模板，在启动 DSH 的环境中设置 `SSHLAB_MCP_PYTHON` 和 `SSHLAB_MCP_ENTRY` 两个环境变量即可，模板的 `cordis.patch.yml` 会读取它们。
+移动仓库或重建 `.venv` 后需要重新运行脚本。如果通过 npm 安装 `sshlab-mcp-dsh`，先运行 `.venv/Scripts/python.exe -IB -X utf8 scripts/register_dsh.py --config-only`，脚本会把解释器与 `src/launch.py` 路径写入 `~/.sshlab-mcp/dsh.json`，随后 `dsh plugin --profile web add sshlab-mcp-dsh` 即可，无需设置环境变量；已经设置的 `SSHLAB_MCP_PYTHON` / `SSHLAB_MCP_ENTRY` 仍优先于该配置文件。这个路径配置不写入 `.codex` 目录。
 
 ## Claude Code
 

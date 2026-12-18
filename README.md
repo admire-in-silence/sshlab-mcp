@@ -43,7 +43,11 @@ bash "$ssh_mcp" --project demo --all --once
 .venv/Scripts/python.exe -IB -X utf8 scripts/register_dsh.py --profile web --install
 ```
 
-脚本会把当前仓库的 Python 解释器和 `src/launch.py` 绝对路径写入 `.runtime/dsh-sshlab-mcp/`，再调用 `dsh plugin --profile <profile> add <目录>`。省略 `--install` 时只生成并打印命令，也可以在 DSH 的 **Plugins → Add plugin** 中选择生成的目录。连接包默认按需加载 44 个工具（`toolLoading: on-demand`），模型通过 `mcp__sshlab_mcp__load_tools` 取用；在 DSH 中同样先用 `project_list`、`server_list`，跨项目时显式传 `project_id`。移动仓库或重建 `.venv` 后重新运行脚本。
+脚本会把当前仓库的 Python 解释器和 `src/launch.py` 绝对路径写入 `.runtime/dsh-sshlab-mcp/` 以及 `~/.sshlab-mcp/dsh.json`，再调用 `dsh plugin --profile <profile> add <目录>`。省略 `--install` 时只生成并打印命令，也可以在 DSH 的 **Plugins → Add plugin** 中选择生成的目录。
+
+也可以从 npm 安装已发布的连接包：先运行 `.venv/Scripts/python.exe -IB -X utf8 scripts/register_dsh.py --config-only` 写入 `~/.sshlab-mcp/dsh.json`，再执行 `dsh plugin --profile web add sshlab-mcp-dsh`。此时无需设置环境变量；如设置了 `SSHLAB_MCP_PYTHON` / `SSHLAB_MCP_ENTRY`，环境变量优先。
+
+连接包默认按需加载 44 个工具（`toolLoading: on-demand`），模型通过 `mcp__sshlab_mcp__load_tools` 取用；在 DSH 中同样先用 `project_list`、`server_list`，跨项目时显式传 `project_id`。移动仓库或重建 `.venv` 后重新运行脚本。
 
 其他 MCP 客户端（Codex、Claude Code 等）共用同一个 stdio 入口，通用配置与注意事项见 [MCP 客户端接入](docs/MCP_CLIENTS.md)。
 
@@ -83,6 +87,7 @@ bash "$PWD/sshlab-mcp.sh" projects
 | 新项目本机记录 | `~/.codex/sshlab-mcp/state/<项目编号>/servers/<服务器身份>/` |
 | DSH 连接包模板 | `dsh/sshlab-mcp/` |
 | 本机生成的 DSH 连接包 | `.runtime/dsh-sshlab-mcp/`（不纳入版本控制） |
+| DSH 插件路径配置 | `~/.sshlab-mcp/dsh.json`（不写入 `.codex`） |
 
 如已设置 `CODEX_HOME`，它替换上面的 `~/.codex`。全局注册使用安装目录的绝对路径。迁移文件夹之前先看[升级与回滚](docs/UPGRADE.md)。
 

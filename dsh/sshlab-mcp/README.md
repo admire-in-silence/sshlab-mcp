@@ -4,36 +4,37 @@
 
 ## 从 npm 安装
 
-npm 包只提供 DSH 连接配置。使用前需要先按主仓库 README 安装 sshlab-mcp 的 Python 环境、登记服务器与项目，并设置两个环境变量指向本机安装：
+npm 包只提供 DSH 连接配置。使用前先按主仓库 README 安装 sshlab-mcp 的 Python 环境、登记服务器和项目，然后在仓库目录执行一次：
 
-```powershell
-$env:SSHLAB_MCP_PYTHON = "<仓库>/.venv/Scripts/python.exe"
-$env:SSHLAB_MCP_ENTRY  = "<仓库>/src/launch.py"
+```bash
+.venv/Scripts/python.exe -IB -X utf8 scripts/register_dsh.py --config-only
+```
+
+它会把本机解释器与 `src/launch.py` 的路径写入 `~/.sshlab-mcp/dsh.json`（Windows 为 `%USERPROFILE%\.sshlab-mcp\dsh.json`），不写 `.codex` 目录。然后安装：
+
+```bash
 dsh plugin --profile web add sshlab-mcp-dsh
 ```
 
-桌面版 DSH 如果从图标启动，不会继承终端里临时设置的环境变量；请把它们设置为用户/系统环境变量并重启 DSH，或从已设置变量的终端启动。安装后可用 `mcp__sshlab_mcp__load_tools` 加载并调用 `project_list` 验证。
-
-如果还没有 npm 包，可以在本仓库的 `dsh/sshlab-mcp` 目录执行 `npm pack`，然后安装生成的 `.tgz`；或直接运行下面的本地安装方式。
+安装后不需要手动设置环境变量。如果环境中已经存在 `SSHLAB_MCP_PYTHON` 或 `SSHLAB_MCP_ENTRY`，它们仍然优先于 `dsh.json`。桌面版 DSH 如果从图标启动，需要重启 DSH 使其重新加载插件和配置；移动仓库或重建 `.venv` 后重新执行 `--config-only`。安装后可用 `mcp__sshlab_mcp__load_tools` 加载并调用 `project_list` 验证。
 
 ## 在本地仓库安装（源码用户）
 
-在 sshlab-mcp 仓库中先完成 Python 环境安装和项目登记，然后运行：
+在 sshlab-mcp 仓库中完成 Python 环境安装和项目登记后运行：
 
 ```bash
 .venv/Scripts/python.exe -IB -X utf8 scripts/register_dsh.py --profile web --install
 ```
 
-脚本会根据当前仓库的 `.venv` 和 `src/launch.py` 生成路径已解析的连接包到 `.runtime/dsh-sshlab-mcp/`，再调用官方的 `dsh plugin --profile <profile> add <目录>`。移动仓库或重建虚拟环境后重新运行即可。
+脚本会生成写有绝对路径的本地连接包到 `.runtime/dsh-sshlab-mcp/`，同时更新 `~/.sshlab-mcp/dsh.json`，再调用官方 `dsh plugin --profile <profile> add <目录>`。移动仓库或重建虚拟环境后重新运行即可。
 
-## 手动配置（环境变量模板）
+## 环境变量覆盖
 
-仓库里的 `cordis.patch.yml` 从环境变量读取路径，适合通过 npm、tarball 或 git 安装：
+如果不使用 `dsh.json`，也可以直接设置环境变量：
 
-```bash
-export SSHLAB_MCP_PYTHON="<仓库>/.venv/Scripts/python.exe"
-export SSHLAB_MCP_ENTRY="<仓库>/src/launch.py"
-dsh plugin --profile web add ./dsh/sshlab-mcp
+```powershell
+$env:SSHLAB_MCP_PYTHON = "<仓库>/.venv/Scripts/python.exe"
+$env:SSHLAB_MCP_ENTRY  = "<仓库>/src/launch.py"
 ```
 
 ## 行为说明

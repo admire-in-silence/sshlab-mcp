@@ -1,14 +1,37 @@
-# Distributed template for npm or git installs. Set SSHLAB_MCP_PYTHON to the
-# sshlab-mcp Python interpreter and SSHLAB_MCP_ENTRY to its src/launch.py.
-# scripts/register_dsh.py generates an equivalent bundle with resolved paths.
+# Resolves paths from SSHLAB_MCP_PYTHON / SSHLAB_MCP_ENTRY, or from
+# ~/.sshlab-mcp/dsh.json written by sshlab-mcp's scripts/register_dsh.py.
+# scripts/register_dsh.py can also generate a bundle with literal paths.
 - insert:
     - id: sshlab-mcp
       name: '@deepseek-ai/dsh-mcp-client'
       config:
         serverName: sshlab_mcp
         transport: stdio
-        command: !!js process.env.SSHLAB_MCP_PYTHON
-        args: !!js "['-I', '-B', '-X', 'utf8', process.env.SSHLAB_MCP_ENTRY]"
+        command: !!js >-
+          (() => {
+            if (process.env.SSHLAB_MCP_PYTHON) return process.env.SSHLAB_MCP_PYTHON;
+            try {
+              const fs = process.getBuiltinModule('node:fs');
+              const path = process.getBuiltinModule('node:path');
+              const os = process.getBuiltinModule('node:os');
+              const saved = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.sshlab-mcp', 'dsh.json'), 'utf8'));
+              return saved.python || '';
+            } catch { return ''; }
+          })()
+        args: !!js >-
+          (() => {
+            let entry = process.env.SSHLAB_MCP_ENTRY || '';
+            if (!entry) {
+              try {
+                const fs = process.getBuiltinModule('node:fs');
+                const path = process.getBuiltinModule('node:path');
+                const os = process.getBuiltinModule('node:os');
+                const saved = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.sshlab-mcp', 'dsh.json'), 'utf8'));
+                entry = saved.entry || '';
+              } catch {}
+            }
+            return ['-I', '-B', '-X', 'utf8', entry];
+          })()
         startupTimeoutMs: 30000
         toolCallTimeoutMs: 180000
         toolLoading: on-demand
