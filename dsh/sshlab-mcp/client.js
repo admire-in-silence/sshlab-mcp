@@ -82,6 +82,7 @@ window.__ModuleLoader__.load({
         sshImport: '从 ~/.ssh/config 导入', sshImportPlaceholder: '选择 SSH 配置中的主机…',
         noSshConfig: '未发现可导入的 ~/.ssh/config 主机。',
         sshImportHint: '只导入 Host、HostName、User 和 Port；密码仍需单独填写。',
+        pointerHint: '首次加载会自动初始化；若长时间未完成，请检查 Python 3.11+ 和网络后重新加载 DSH。',
       },
       en: {
         panel: 'SSH lab', title: 'SSH lab environment', subtitle: 'Configure sshlab-mcp servers and projects locally. SSH passwords stay on this computer.',
@@ -112,6 +113,7 @@ window.__ModuleLoader__.load({
         sshImport: 'Import from ~/.ssh/config', sshImportPlaceholder: 'Select a host from SSH config…',
         noSshConfig: 'No importable hosts found in ~/.ssh/config.',
         sshImportHint: 'Imports only Host, HostName, User, and Port; the password is still entered separately.',
+        pointerHint: 'Initialized automatically on first load; if it stalls, check Python 3.11+ and network access, then reload DSH.',
       },
     }
     async function api(action, payload) {
@@ -437,7 +439,7 @@ window.__ModuleLoader__.load({
               h('div', null, h('strong', null, t('service') + ': '), h('span', { className: 'sshlab-mono' }, (data.service && data.service.entry) || '')),
               h('div', null, h('strong', null, t('configHome') + ': '), h('span', { className: 'sshlab-mono' }, (data.paths && (data.paths.config_home || data.paths.servers)) || '')),
               h('div', null, h('strong', null, t('pointer') + ': '), pointer && pointer.exists ? h('span', { className: 'sshlab-tag sshlab-tag-ok' }, t('pointerOk')) : h('span', { className: 'sshlab-tag sshlab-tag-warn' }, t('pointerMissing')), h('span', { className: 'sshlab-dim' }, '  ' + (pointer ? pointer.path : '')),
-                pointer && !pointer.exists ? h('div', { className: 'sshlab-hint' }, 'python scripts/register_dsh.py --config-only') : null)
+                pointer && !pointer.exists ? h('div', { className: 'sshlab-hint' }, t('pointerHint')) : null)
             ) : null,
             data && data.warnings && data.warnings.length ? data.warnings.map((warning, i) => h('div', { key: i, className: 'sshlab-error' }, warning)) : null,
             data ? renderServers() : (loading ? h('div', { className: 'sshlab-dim' }, t('loading')) : null),

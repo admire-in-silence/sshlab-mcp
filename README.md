@@ -37,7 +37,13 @@ bash "$ssh_mcp" --project demo --all --once
 
 ## 在 DeepSeek Harness（DSH）中使用
 
-[dsh/sshlab-mcp](dsh/sshlab-mcp/README.md) 是 DSH 插件包（bundle）：通过 DSH 自带的 `@deepseek-ai/dsh-mcp-client` 以 stdio 连接同一个 `src/launch.py` 入口，并在 DSH 侧边栏增加 **SSH 实验环境** 页面，用表格配置服务器和项目。生成连接包并安装到指定 profile：
+[dsh/sshlab-mcp](dsh/sshlab-mcp/README.md) 是 DSH 插件包（bundle）：通过 DSH 自带的 `@deepseek-ai/dsh-mcp-client` 以 stdio 连接 sshlab-mcp，并在 DSH 侧边栏增加 **SSH 实验环境** 页面，用表格配置服务器和项目。可以直接从 npm 安装（推荐，内置 Python 服务源码）：
+
+```bash
+dsh plugin --profile web add sshlab-mcp-dsh
+```
+
+npm 包不包含已安装的 Python 依赖；首次加载插件时 Host 端会自动查找本机 Python 3.11+、在 `%USERPROFILE%\.sshlab-mcp\runtime\<版本>\` 创建虚拟环境并安装依赖，然后写入 `%USERPROFILE%\.sshlab-mcp\dsh.json`。首次初始化需要联网，通常需要几十秒到几分钟。也可以用源码方式生成连接包并安装到指定 profile：
 
 ```bash
 .venv/Scripts/python.exe -IB -X utf8 scripts/register_dsh.py --profile web --install
@@ -45,9 +51,9 @@ bash "$ssh_mcp" --project demo --all --once
 
 脚本会把当前仓库的 Python 解释器和 `src/launch.py` 绝对路径写入 `.runtime/dsh-sshlab-mcp/` 以及 `~/.sshlab-mcp/dsh.json`，再调用 `dsh plugin --profile <profile> add <目录>`。省略 `--install` 时只生成并打印命令，也可以在 DSH 的 **Plugins → Add plugin** 中选择生成的目录。
 
-也可以从 npm 安装已发布的连接包：先运行 `.venv/Scripts/python.exe -IB -X utf8 scripts/register_dsh.py --config-only` 写入 `~/.sshlab-mcp/dsh.json`，再执行 `dsh plugin --profile web add sshlab-mcp-dsh`。此时无需设置环境变量；如设置了 `SSHLAB_MCP_PYTHON` / `SSHLAB_MCP_ENTRY`，环境变量优先。
+源码方式生成的本地连接包会直接指向当前仓库的 Python 和 `src/launch.py`，适合开发和调试；移动仓库或重建 `.venv` 后重新运行脚本。`SSHLAB_MCP_PYTHON` / `SSHLAB_MCP_ENTRY` 环境变量仍然可以覆盖任何自动解析结果。
 
-连接包默认按需加载 48 个工具（`toolLoading: on-demand`），模型通过 `mcp__sshlab_mcp__load_tools` 取用；在 DSH 中同样先用 `project_list`、`server_list`，跨项目时显式传 `project_id`。打开侧边栏 **SSH 实验环境** 可添加/查看服务器与项目、录入 SSH 密码、测试连接和切换默认服务器；其他 agent 也可通过 MCP 的 `config_status`、`client_config`、`project_add`、`server_add` 查看和登记配置（SSH 密码不经过 MCP）。移动仓库或重建 `.venv` 后重新运行脚本。
+连接包默认按需加载 48 个工具（`toolLoading: on-demand`），模型通过 `mcp__sshlab_mcp__load_tools` 取用；在 DSH 中同样先用 `project_list`、`server_list`，跨项目时显式传 `project_id`。打开侧边栏 **SSH 实验环境** 可添加/编辑服务器和项目、从 `~/.ssh/config` 导入主机、用 Windows 文件夹对话框选择项目目录、录入 SSH 密码、测试连接和切换默认服务器；其他 agent 也可通过 MCP 的 `config_status`、`client_config`、`project_add`、`server_add` 查看和登记配置（SSH 密码不经过 MCP）。移动仓库或重建 `.venv` 后重新运行脚本。
 
 其他 MCP 客户端（Codex、Claude Code 等）共用同一个 stdio 入口，通用配置与注意事项见 [MCP 客户端接入](docs/MCP_CLIENTS.md)。
 

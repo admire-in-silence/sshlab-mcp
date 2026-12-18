@@ -32,6 +32,16 @@ def test_write_pointer_records_paths_without_codex(tmp_path):
     }
 
 
+def test_package_ships_service_source_without_install_scripts():
+    pkg = json.loads((TEMPLATE / "package.json").read_text(encoding="utf-8"))
+    assert "bootstrap.mjs" in pkg["files"]
+    assert "runtime" in pkg["files"]
+    assert "prepack" in pkg["scripts"]
+    assert "postinstall" not in pkg["scripts"]
+    assert (TEMPLATE / "bootstrap.mjs").is_file()
+    assert (TEMPLATE / "prepare-runtime.mjs").is_file()
+
+
 def test_npm_template_reads_pointer_and_never_uses_codex():
     text = (TEMPLATE / "cordis.patch.yml").read_text(encoding="utf-8")
     assert ".sshlab-mcp" in text

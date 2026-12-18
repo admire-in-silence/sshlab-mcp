@@ -48,7 +48,13 @@ SSH 密码不会通过 MCP 对话传递；登记后用 `server_test` 验证连�
 
 ## DeepSeek Harness（DSH）
 
-仓库里的 `dsh/sshlab-mcp/` 是 DSH 插件包：除连接 DSH 自带的 `@deepseek-ai/dsh-mcp-client` 外，还提供侧边栏 **SSH 实验环境** 配置页面。推荐用脚本按本机路径生成连接包，再调用 DSH 官方命令安装：
+仓库里的 `dsh/sshlab-mcp/` 是 DSH 插件包：除连接 DSH 自带的 `@deepseek-ai/dsh-mcp-client` 外，还提供侧边栏 **SSH 实验环境** 配置页面。可以直接从 npm 安装：
+
+```bash
+dsh plugin --profile web add sshlab-mcp-dsh
+```
+
+npm 包内置 Python 服务源码和锁定版本的依赖清单，但不含已安装依赖；DSH 首次加载插件时会自动创建 `%USERPROFILE%\.sshlab-mcp\runtime\<版本>\venv`、安装依赖并写入 `%USERPROFILE%\.sshlab-mcp\dsh.json`（需要本机 Python 3.11+，首次联网）。DSH 的 pnpm 默认阻止 `postinstall`，所以由插件加载自动初始化，不需要批准安装脚本。也可以用脚本按本机路径生成连接包，再调用 DSH 官方命令安装：
 
 ```bash
 .venv/Scripts/python.exe -IB -X utf8 scripts/register_dsh.py --profile web --install
@@ -56,7 +62,7 @@ SSH 密码不会通过 MCP 对话传递；登记后用 `server_test` 验证连�
 
 省略 `--install` 时只生成 `.runtime/dsh-sshlab-mcp/` 并打印 `dsh plugin --profile <profile> add <目录>` 命令；也可以在 DSH 的 **Plugins → Add plugin** 中选择该目录。需要自定义解释器时传 `--python <路径>`。连接包默认 `toolLoading: on-demand`，48 个工具不会全部进入每次请求，模型通过 `mcp__sshlab_mcp__load_tools` 按需加载；想始终显示全部工具可把生成的 `cordis.patch.yml` 中该行改为 `eager`。
 
-移动仓库或重建 `.venv` 后需要重新运行脚本。如果通过 npm 安装 `sshlab-mcp-dsh`，先运行 `.venv/Scripts/python.exe -IB -X utf8 scripts/register_dsh.py --config-only`，脚本会把解释器与 `src/launch.py` 路径写入 `~/.sshlab-mcp/dsh.json`，随后 `dsh plugin --profile web add sshlab-mcp-dsh` 即可，无需设置环境变量；已经设置的 `SSHLAB_MCP_PYTHON` / `SSHLAB_MCP_ENTRY` 仍优先于该配置文件。这个路径配置不写入 `.codex` 目录。安装后打开侧边栏 **SSH 实验环境**，可在表格页面中添加服务器、录入 SSH 密码、添加项目、测试连接和切换默认服务器；浏览器请求经 DSH 登录认证访问本机接口，密码只写入 Windows 凭据管理器。
+移动仓库或重建 `.venv` 后需要重新运行脚本。使用 npm 安装时无需运行 `register_dsh.py`；如果设置了 `SSHLAB_MCP_PYTHON` / `SSHLAB_MCP_ENTRY`，它们优先于自动解析结果，用于指定外部 sshlab-mcp 服务。DSH 内置运行时会在首次加载时自动初始化，路径配置写入 `~/.sshlab-mcp/dsh.json`，不写入 `.codex`。安装后打开侧边栏 **SSH 实验环境**，可在表格页面中添加/编辑服务器和项目、从 `~/.ssh/config` 导入主机、用 Windows 文件夹对话框选择目录、录入 SSH 密码、测试连接和切换默认服务器；浏览器请求经 DSH 登录认证访问本机接口，密码只写入 Windows 凭据管理器。
 
 ## Claude Code
 

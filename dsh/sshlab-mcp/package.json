@@ -31,6 +31,8 @@
   "files": [
     "index.js",
     "client.js",
+    "bootstrap.mjs",
+    "runtime",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
@@ -38,6 +40,9 @@
     "LICENSE",
     "NOTICE"
   ],
+  "scripts": {
+    "prepack": "node prepare-runtime.mjs"
+  },
   "engines": {
     "dsh": "^0.3.0-rc.2"
   },

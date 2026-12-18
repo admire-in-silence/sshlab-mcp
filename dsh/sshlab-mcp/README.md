@@ -5,23 +5,30 @@
 - `@deepseek-ai/dsh-mcp-client` 连接本机 sshlab-mcp 的 stdio 服务，提供 `mcp__sshlab_mcp__*` 工具。
 - 一个纯本地 Host 插件与 Web 配置页面（侧边栏 **SSH 实验环境**），用表格查看、添加、编辑服务器和项目，测试连接、设置密码、切换默认服务器。添加服务器时可从 `~/.ssh/config` 的 Host 列表导入主机、端口和用户名；添加项目时可通过 DSH 原生的 Windows 文件夹对话框选择本机目录。页面接口使用 DSH 自带的登录认证，仅绑定本机。
 
-npm 包不包含 Python 服务本身，也不会在安装时执行构建脚本。
+npm 包内置 sshlab-mcp 的 Python 服务源码和锁定版本的依赖清单，但不包含已经安装的 Python 依赖或虚拟环境，也不包含 `postinstall` 脚本。
 
 ## 从 npm 安装
-
-使用前先按主仓库 README 安装 sshlab-mcp 的 Python 3.11 环境（需使用包含 `src/dsh_bridge.py` 的版本），然后在仓库目录执行一次：
-
-```bash
-.venv/Scripts/python.exe -IB -X utf8 scripts/register_dsh.py --config-only
-```
-
-它会把本机解释器与 `src/launch.py` 的路径写入 `~/.sshlab-mcp/dsh.json`（Windows 为 `%USERPROFILE%\.sshlab-mcp\dsh.json`），不写 `.codex` 目录。然后安装：
 
 ```bash
 dsh plugin --profile web add sshlab-mcp-dsh
 ```
 
-安装后不需要手动设置环境变量。打开 DSH Web 后，侧边栏会出现 **SSH 实验环境** 页面，可在其中添加服务器和项目。如果环境中已经存在 `SSHLAB_MCP_PYTHON` 或 `SSHLAB_MCP_ENTRY`，它们仍然优先于 `dsh.json`。桌面版 DSH 如果从图标启动，需要重启 DSH 使其重新加载插件和配置；移动仓库或重建 `.venv` 后重新执行 `--config-only`。安装后可用 `mcp__sshlab_mcp__load_tools` 加载并调用 `project_list` 验证。
+安装完成后，插件首次加载（打开 DSH Web 或首次连接 MCP）会自动执行环境初始化，不需要提前安装 sshlab-mcp 源码，也不需要运行 `register_dsh.py`：
+
+1. 查找本机 Python 3.11 或更高版本（Windows 依次尝试 `py -3.11`、`python`、`python3`；可用 `SSHLAB_MCP_SYSTEM_PYTHON` 指定解释器）。
+2. 在 `%USERPROFILE%\.sshlab-mcp\runtime\<版本>\` 创建虚拟环境 `venv`。
+3. 用 `pip install -r requirements-lock.txt` 安装 Python 依赖（首次初始化需要联网）。
+4. 把该运行时的 `python` 和 `runtime\src\launch.py` 写入 `%USERPROFILE%\.sshlab-mcp\dsh.json`。
+
+首次初始化通常需要几十秒到几分钟，期间 MCP 工具会稍后才可用；初始化完成后启动会直接复用已有运行时。配置目录 `C:\Users\<用户>\.codex\sshlab-mcp` 由 sshlab-mcp 在第一次保存服务器或项目时自动创建，页面会显示实际路径。
+
+DSH 的 pnpm 默认会阻止依赖包的安装脚本，因此本包不在 `npm install` 阶段用 `postinstall` 静默执行，而是由插件加载时的 Host 端自动执行上述初始化指令；不需要批准安装脚本。若首次初始化失败（例如缺少 Python 3.11 或网络不可用），修正后可重新加载 DSH，或手动运行：
+
+```powershell
+node "$env:USERPROFILE\.dsh\profiles\web\node_modules\sshlab-mcp-dsh\bootstrap.mjs" --setup
+```
+
+如果设置了 `SSHLAB_MCP_PYTHON` 和 `SSHLAB_MCP_ENTRY`，它们会覆盖内置运行时，直接使用指定的外部 sshlab-mcp 安装。桌面版 DSH 如果从图标启动，安装后需要重新加载或重启 DSH。
 
 首次配置顺序：在页面添加服务器（可先从 `~/.ssh/config` 导入，再填写别名、主机、端口、用户名，可同时设置 SSH 密码），添加项目（点击“选择文件夹”打开 Windows 文件夹对话框选择本机目录，再填写远端根目录、远端 Python 和允许的服务器），然后点击“测试连接”。SSH 密码也可以稍后在页面或本机终端通过 `bash sshlab-mcp.sh passwd <别名>` 录入。
 
@@ -52,8 +59,8 @@ SSH 密码不会通过 MCP 对话传递。页面中输入的密码只发送到�
 
 - 工具名统一为 `mcp__sshlab_mcp__*`。48 个工具默认 `toolLoading: on-demand`，模型用 `mcp__sshlab_mcp__load_tools` 按需加载；需要全部常驻时把该行改为 `eager` 或删除。
 - `toolCallTimeoutMs: 180000` 对应现有 Codex 注册中的 180 秒工具超时；SSH 传输较慢时可按需调大。
-- 凭据保存在 Windows 凭据管理器中，调用日志默认写在 sshlab-mcp 安装目录的 `logs/call-log.jsonl`，不会写入仓库。
-- 关闭或移除 bundle 会移除工具和页面，不影响 sshlab-mcp 的项目配置和后台任务记录。
+- 凭据保存在 Windows 凭据管理器中。npm 内置运行时模式下，调用日志默认写在 `%USERPROFILE%\.sshlab-mcp\runtime\<版本>\logs\call-log.jsonl`；源码模式下写在 sshlab-mcp 安装目录的 `logs/call-log.jsonl`，都不会写入仓库。
+- 关闭或移除 bundle 会移除工具和页面，但不删除 `%USERPROFILE%\.sshlab-mcp\runtime\` 下的运行时和 sshlab-mcp 的项目配置、后台任务记录，可按需手动清理。
 
 ## 许可证
 

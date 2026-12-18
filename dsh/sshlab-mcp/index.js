@@ -1,8 +1,9 @@
 /** Host half of the sshlab-mcp bundle: authenticated local config API for the DSH page. */
 import { spawn } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
+
+import { resolveService } from './bootstrap.mjs'
 
 export const name = 'sshlab-mcp-dsh'
 export const inject = ['webServer']
@@ -20,27 +21,23 @@ const ALLOWED = new Set([
 const MAX_BODY = 64 * 1024
 const MAX_OUTPUT = 1024 * 1024
 
-function locate() {
-  let python = process.env.SSHLAB_MCP_PYTHON || ''
-  let entry = process.env.SSHLAB_MCP_ENTRY || ''
-  if (!python || !entry) {
-    try {
-      const saved = JSON.parse(readFileSync(path.join(homedir(), '.sshlab-mcp', 'dsh.json'), 'utf8'))
-      if (!python && typeof saved.python === 'string') python = saved.python
-      if (!entry && typeof saved.entry === 'string') entry = saved.entry
-    } catch { /* report not-configured below */ }
-  }
-  if (!python || !entry) return null
-  return { python, entry, bridge: path.join(path.dirname(entry), 'dsh_bridge.py') }
-}
-
-function bridge(action, payload) {
-  const target = locate()
-  if (!target) {
-    return Promise.resolve({
+async function bridge(action, payload) {
+  let target
+  try {
+    target = await resolveService()
+  } catch (error) {
+    return {
       ok: false,
-      error: '尚未配置 sshlab-mcp 路径。请先在本机仓库运行 python scripts/register_dsh.py --config-only。',
-    })
+      error:
+        '初始化 sshlab-mcp 运行时失败：' +
+        (error && error.message ? error.message : String(error)),
+    }
+  }
+  if (!target || !existsSync(target.bridge)) {
+    return {
+      ok: false,
+      error: '缺少 sshlab-mcp 配置桥 dsh_bridge.py，请更新 sshlab-mcp 服务。',
+    }
   }
   return new Promise((resolve) => {
     let settled = false
@@ -147,6 +144,7 @@ async function pickFolder(ctx) {
 }
 
 export function apply(ctx) {
+  void resolveService().catch(() => {})
   const webServer = ctx.get('webServer')
   if (!webServer) return
   ctx.effect(() => webServer.register({

@@ -18,6 +18,7 @@ REQUIRED = (
     "package.json",
     "index.js",
     "client.js",
+    "bootstrap.mjs",
     "cordis.patch.yml",
     "locale/en.json",
     "locale/zh.json",
@@ -87,7 +88,14 @@ def generate(template, folder, destination, python=None):
         raise ValueError("DSH 连接包模板不完整。")
     entry = registration(folder, python)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(template, destination, dirs_exist_ok=True)
+    if (destination / "runtime").exists():
+        shutil.rmtree(destination / "runtime")
+    shutil.copytree(
+        template,
+        destination,
+        dirs_exist_ok=True,
+        ignore=shutil.ignore_patterns("runtime"),
+    )
     (destination / "cordis.patch.yml").write_text(patch_text(entry), encoding="utf-8")
     return destination
 
@@ -134,7 +142,9 @@ def main():
         if args.config_only:
             pointer = write_pointer(ROOT, args.python)
             print(f"已写入 DSH 路径配置：{pointer}")
-            print("现在可以安装 npm 包 sshlab-mcp-dsh，无需设置环境变量。")
+            print(
+                "该路径配置用于源码模式或外部服务；npm 包会优先使用内置运行时并在首次加载时自动配置。"
+            )
             return
         destination = generate(TEMPLATE, ROOT, BUNDLE, args.python)
         pointer = write_pointer(ROOT, args.python)

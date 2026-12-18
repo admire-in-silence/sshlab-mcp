@@ -1,7 +1,5 @@
-# Resolves paths from SSHLAB_MCP_PYTHON / SSHLAB_MCP_ENTRY, or from
-# ~/.sshlab-mcp/dsh.json written by sshlab-mcp's scripts/register_dsh.py.
-# The sshlab-mcp-dsh row provides the Web configuration page and uses the
-# same pointer; the mcp-client row exposes the stdio MCP tools.
+# Resolves the MCP server from SSHLAB_MCP_PYTHON / SSHLAB_MCP_ENTRY, the
+# bundled Python service (npm package), or ~/.sshlab-mcp/dsh.json (source install).
 - insert:
     - id: sshlab-mcp-dsh
       name: sshlab-mcp-dsh
@@ -12,30 +10,57 @@
         transport: stdio
         command: !!js >-
           (() => {
-            if (process.env.SSHLAB_MCP_PYTHON) return process.env.SSHLAB_MCP_PYTHON;
-            try {
-              const fs = process.getBuiltinModule('node:fs');
-              const path = process.getBuiltinModule('node:path');
-              const os = process.getBuiltinModule('node:os');
-              const saved = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.sshlab-mcp', 'dsh.json'), 'utf8'));
-              return saved.python || '';
-            } catch { return ''; }
+            const fs = process.getBuiltinModule('node:fs');
+            const path = process.getBuiltinModule('node:path');
+            const os = process.getBuiltinModule('node:os');
+            const exists = (p) => typeof p === 'string' && p.length > 0 && fs.existsSync(p);
+            const envPython = process.env.SSHLAB_MCP_PYTHON;
+            const envEntry = process.env.SSHLAB_MCP_ENTRY;
+            if (exists(envPython) && exists(envEntry)) return envPython;
+            const moduleApi = process.getBuiltinModule('node:module');
+            const profileDir = process.env.DSH_PROFILE_DIR || path.join(os.homedir(), '.dsh', 'profiles', process.env.DSH_PROFILE || 'web');
+            let pkgDir = '';
+            try { pkgDir = path.dirname(moduleApi.createRequire(path.join(profileDir, 'package.json')).resolve('sshlab-mcp-dsh')); } catch {}
+            let version = '';
+            try { version = JSON.parse(fs.readFileSync(path.join(pkgDir, 'package.json'), 'utf8')).version || ''; } catch {}
+            const bundled = Boolean(pkgDir) && exists(path.join(pkgDir, 'runtime', 'src', 'launch.py'));
+            let saved = null;
+            try { saved = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.sshlab-mcp', 'dsh.json'), 'utf8')); } catch {}
+            if (bundled) {
+              if (saved && saved.version === version && exists(saved.python) && exists(saved.entry)) return saved.python;
+              return process.execPath;
+            }
+            if (saved && exists(saved.python) && exists(saved.entry)) return saved.python;
+            return process.execPath;
           })()
         args: !!js >-
           (() => {
-            let entry = process.env.SSHLAB_MCP_ENTRY || '';
-            if (!entry) {
-              try {
-                const fs = process.getBuiltinModule('node:fs');
-                const path = process.getBuiltinModule('node:path');
-                const os = process.getBuiltinModule('node:os');
-                const saved = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.sshlab-mcp', 'dsh.json'), 'utf8'));
-                entry = saved.entry || '';
-              } catch {}
+            const fs = process.getBuiltinModule('node:fs');
+            const path = process.getBuiltinModule('node:path');
+            const os = process.getBuiltinModule('node:os');
+            const exists = (p) => typeof p === 'string' && p.length > 0 && fs.existsSync(p);
+            const envPython = process.env.SSHLAB_MCP_PYTHON;
+            const envEntry = process.env.SSHLAB_MCP_ENTRY;
+            if (exists(envPython) && exists(envEntry)) return ['-I', '-B', '-X', 'utf8', envEntry];
+            const moduleApi = process.getBuiltinModule('node:module');
+            const profileDir = process.env.DSH_PROFILE_DIR || path.join(os.homedir(), '.dsh', 'profiles', process.env.DSH_PROFILE || 'web');
+            let pkgDir = '';
+            try { pkgDir = path.dirname(moduleApi.createRequire(path.join(profileDir, 'package.json')).resolve('sshlab-mcp-dsh')); } catch {}
+            let version = '';
+            try { version = JSON.parse(fs.readFileSync(path.join(pkgDir, 'package.json'), 'utf8')).version || ''; } catch {}
+            const bundled = Boolean(pkgDir) && exists(path.join(pkgDir, 'runtime', 'src', 'launch.py'));
+            let saved = null;
+            try { saved = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.sshlab-mcp', 'dsh.json'), 'utf8')); } catch {}
+            if (bundled) {
+              if (saved && saved.version === version && exists(saved.python) && exists(saved.entry)) return ['-I', '-B', '-X', 'utf8', saved.entry];
+              return pkgDir ? [path.join(pkgDir, 'bootstrap.mjs')] : [];
             }
-            return ['-I', '-B', '-X', 'utf8', entry];
+            if (saved && exists(saved.python) && exists(saved.entry)) return ['-I', '-B', '-X', 'utf8', saved.entry];
+            return pkgDir ? [path.join(pkgDir, 'bootstrap.mjs')] : [];
           })()
-        startupTimeoutMs: 30000
+        env:
+          ELECTRON_RUN_AS_NODE: '1'
+        startupTimeoutMs: 300000
         toolCallTimeoutMs: 180000
         toolLoading: on-demand
         failOnStartupError: false

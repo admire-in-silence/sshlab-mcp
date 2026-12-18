@@ -17,3 +17,4 @@ logs/
 *.ppk
 call-log.jsonl
 *.tgz
+dsh/sshlab-mcp/runtime/
