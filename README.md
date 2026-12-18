@@ -85,3 +85,7 @@ bash "$PWD/sshlab-mcp.sh" projects
 | 本机生成的 DSH 连接包 | `.runtime/dsh-sshlab-mcp/`（不纳入版本控制） |
 
 如已设置 `CODEX_HOME`，它替换上面的 `~/.codex`。全局注册使用安装目录的绝对路径。迁移文件夹之前先看[升级与回滚](docs/UPGRADE.md)。
+
+## 许可证
+
+本项目采用 Apache License 2.0，版权署名为 admire-in-silence，详见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。

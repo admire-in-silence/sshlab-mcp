@@ -1,8 +1,25 @@
 {
   "name": "sshlab-mcp-dsh",
   "version": "0.1.0",
-  "private": true,
   "description": "Connects the local sshlab-mcp stdio server to DeepSeek Harness",
+  "license": "Apache-2.0",
+  "author": "admire-in-silence",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/admire-in-silence/sshlab-mcp.git",
+    "directory": "dsh/sshlab-mcp"
+  },
+  "homepage": "https://github.com/admire-in-silence/sshlab-mcp/tree/main/dsh/sshlab-mcp",
+  "bugs": {
+    "url": "https://github.com/admire-in-silence/sshlab-mcp/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "mcp",
+    "sshlab-mcp",
+    "ssh"
+  ],
   "type": "module",
   "exports": {
     "./locale/*.json": "./locale/*.json",
@@ -12,7 +29,9 @@
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "NOTICE"
   ],
   "engines": {
     "dsh": "^0.3.0-rc.2"
