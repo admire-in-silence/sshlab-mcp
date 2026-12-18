@@ -34,6 +34,29 @@ node "$env:USERPROFILE\.dsh\profiles\web\node_modules\sshlab-mcp-dsh\bootstrap.m
 
 已登记的服务器可在表格中点击“编辑”再次修改名称、主机、端口、用户名和权限；修改主机、端口或用户名会使原有凭据失效，需要同时填写新密码，或保存后重新设置密码并测试连接。导入 `.ssh/config` 只读取 Host、HostName、User、Port（含 `Host *` 默认值），不会读取密钥或执行其中的 ProxyCommand。文件夹选择使用 DSH 的 `directoryPicker` 原生能力；如果 DSH 运行在远程浏览器模式并使用网页目录浏览，页面会提示改为手动输入路径。
 
+## MCP 日志终端
+
+启用官方 terminal bundle 后，本 bundle 会在当前会话第一次调用 `mcp__sshlab_mcp__*` 工具时，自动在侧边栏打开一个标题为 `sshLab MCP logs` 的终端，运行 sshlab-mcp 自带的 `calls --follow -n 20` 查看器，实时显示工具名、参数、结果、错误和耗时。只会响应 sshlab-mcp 的 MCP 工具调用，不会因为其他 DSH 工具而触发；每个会话最多自动打开一次，子会话会被跳过。
+
+该功能依赖 `@deepseek-ai/dsh-experimental-terminal-bundle`。关闭 terminal bundle 不会影响 DSH 页面和 MCP 工具，只是不会再自动打开日志终端。也可以在 bundle 的 Host 行里关闭：
+
+```yaml
+- id: sshlab-mcp-dsh
+  name: sshlab-mcp-dsh
+  config:
+    mcpLogTerminal: false
+```
+
+如果是在 profile 中覆盖已安装 bundle 的配置，使用不带 `insert` 的补丁（`config` 会整体替换，因此要写全）：
+
+```yaml
+- id: sshlab-mcp-dsh
+  config:
+    mcpLogTerminal: false
+```
+
+日志终端读取的是 sshlab-mcp 的 `logs/call-log.jsonl`（npm 运行时下位于 `~\.sshlab-mcp\runtime\<版本>\logs\call-log.jsonl`），可能包含参数和结果摘要，请按本机敏感日志保管。
+
 ## 在本地仓库安装（源码用户）
 
 在 sshlab-mcp 仓库中完成 Python 环境安装后运行：

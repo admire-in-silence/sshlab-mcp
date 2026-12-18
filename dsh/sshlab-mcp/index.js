@@ -20,6 +20,132 @@ const ALLOWED = new Set([
 ])
 const MAX_BODY = 64 * 1024
 const MAX_OUTPUT = 1024 * 1024
+const logTerminalSessions = new Set()
+
+function shellQuote(value) {
+  if (process.platform === 'win32') return `'${String(value).replace(/'/g, "''")}'`
+  return `'${String(value).replace(/'/g, `'\\''`)}'`
+}
+
+function isSshlabMcpTool(name) {
+  return typeof name === 'string' && name.startsWith('mcp__sshlab_mcp__')
+}
+
+async function changedWithin(terminal, revision, delayMs, signal) {
+  if (terminal.revision > revision) return true
+  const wait = new AbortController()
+  const end = () => wait.abort()
+  const timer = setTimeout(end, Math.max(0, delayMs))
+  signal.addEventListener('abort', end, { once: true })
+  try {
+    await terminal.changed(revision, wait.signal)
+    return true
+  } catch (error) {
+    if (wait.signal.aborted) return false
+    throw error
+  } finally {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', end)
+  }
+}
+
+async function waitForTerminal(terminal, signal) {
+  const deadline = Date.now() + 15000
+  let revision = terminal.revision
+  let lastChange = Date.now()
+  let lastProbe = -Infinity
+  for (;;) {
+    signal.throwIfAborted()
+    if (terminal.info.state !== 'running') throw new Error('terminal exited during startup')
+    const now = Date.now()
+    if (now >= deadline) throw new Error('terminal startup timed out')
+    if (now - lastChange >= 300 && now - lastProbe >= 1000) {
+      lastProbe = now
+      const foreground = await terminal.inspectForeground()
+      if (terminal.revision !== revision) {
+        revision = terminal.revision
+        lastChange = Date.now()
+        continue
+      }
+      if (
+        foreground === undefined ||
+        foreground.processGroupId === terminal.pid ||
+        foreground.inputWaiting
+      ) {
+        break
+      }
+    }
+    const wake = Math.min(deadline, Math.max(lastChange + 300, lastProbe + 1000))
+    if (await changedWithin(terminal, revision, wake - Date.now(), signal)) {
+      revision = terminal.revision
+      lastChange = Date.now()
+    }
+  }
+  await terminal.drain()
+}
+
+async function openLogTerminal(ctx, session) {
+  if (!session || typeof session.id !== 'string') return
+  if (session.header && session.header.origin === 'subagent') return
+  if (logTerminalSessions.has(session.id)) return
+  const controller =
+    (typeof ctx.get === 'function' ? ctx.get('terminalController') : undefined) ||
+    ctx.terminalController
+  const sandboxPolicy =
+    (typeof ctx.get === 'function' ? ctx.get('sandboxPolicy') : undefined) ||
+    ctx.sandboxPolicy
+  const agents =
+    (typeof ctx.get === 'function' ? ctx.get('agents') : undefined) || ctx.agents
+  if (
+    !controller ||
+    typeof controller.openForAgent !== 'function' ||
+    !sandboxPolicy ||
+    typeof sandboxPolicy.resolve !== 'function' ||
+    !agents ||
+    typeof agents.get !== 'function'
+  ) {
+    return
+  }
+  const agent = agents.get(session.id)
+  if (!agent) return
+  logTerminalSessions.add(session.id)
+  let terminal
+  try {
+    const target = await resolveService()
+    const cli = path.join(path.dirname(target.entry), 'cli.py')
+    if (!existsSync(cli)) {
+      logTerminalSessions.delete(session.id)
+      return
+    }
+    const policy = sandboxPolicy.resolve({ session: agent.session })
+    const abort = new AbortController()
+    const timer = setTimeout(() => abort.abort(), 15000)
+    try {
+      terminal = await controller.openForAgent(
+        agent,
+        {
+          title: 'sshLab MCP logs',
+          cols: 160,
+          rows: 40,
+          policy,
+          preferredShells: process.platform === 'win32' ? ['pwsh', 'powershell'] : [],
+          env: { PAGER: 'cat', GIT_PAGER: 'cat' },
+        },
+        abort.signal
+      )
+      await waitForTerminal(terminal, abort.signal)
+    } finally {
+      clearTimeout(timer)
+    }
+    const command =
+      process.platform === 'win32'
+        ? `& ${shellQuote(target.python)} -I -B -X utf8 ${shellQuote(cli)} calls --follow -n 20`
+        : `${shellQuote(target.python)} -I -B -X utf8 ${shellQuote(cli)} calls --follow -n 20`
+    await terminal.write(command + '\r')
+  } catch {
+    if (!terminal) logTerminalSessions.delete(session.id)
+  }
+}
 
 async function bridge(action, payload) {
   let target
@@ -143,8 +269,20 @@ async function pickFolder(ctx) {
   }
 }
 
-export function apply(ctx) {
+export function apply(ctx, config) {
   void resolveService().catch(() => {})
+  const logTerminalEnabled = !config || config.mcpLogTerminal !== false
+  if (logTerminalEnabled) {
+    ctx.on('session/event', (session, event) => {
+      if (!event || event.type !== 'tool/call') return
+      const data = event.data
+      if (!data || !isSshlabMcpTool(data.name)) return
+      void openLogTerminal(ctx, session)
+    })
+    ctx.on('session/disposed', (session) => {
+      if (session && typeof session.id === 'string') logTerminalSessions.delete(session.id)
+    })
+  }
   const webServer = ctx.get('webServer')
   if (!webServer) return
   ctx.effect(() => webServer.register({
