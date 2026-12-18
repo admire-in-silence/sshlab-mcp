@@ -1,6 +1,7 @@
 """Local configuration operations shared by MCP tools and the DSH page."""
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -46,6 +47,66 @@ def client_config():
         "dsh_pointer_exists": pointer_path().is_file(),
         "paths": _paths(),
     }
+
+
+def ssh_config_path():
+    return Path.home() / ".ssh" / "config"
+
+
+def ssh_hosts(path=None):
+    """Read simple Host blocks from ~/.ssh/config for the import dropdown."""
+    path = Path(path) if path is not None else ssh_config_path()
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    defaults = {}
+    entries = {}
+    current = None
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parsed = re.match(r"^\s*([^\s=]+)\s*(?:=\s*)?(.*)$", line)
+        if parsed is None:
+            continue
+        key = parsed.group(1).strip().lower()
+        value = parsed.group(2).split("#", 1)[0].strip()
+        if key == "host":
+            current = [part for part in value.split() if part]
+            continue
+        if key == "match":
+            current = None
+            continue
+        if key not in ("hostname", "user", "port"):
+            continue
+        if current is None:
+            defaults.setdefault(key, value)
+            continue
+        for pattern in current:
+            if pattern == "*":
+                defaults.setdefault(key, value)
+            elif any(char in pattern for char in "*?!"):
+                continue
+            else:
+                entries.setdefault(pattern, {}).setdefault(key, value)
+    result = []
+    for alias in sorted(entries):
+        values = entries[alias]
+        port_text = values.get("port") or defaults.get("port", "22")
+        try:
+            port = int(port_text)
+        except (TypeError, ValueError):
+            port = 22
+        result.append(
+            {
+                "alias": alias,
+                "host": values.get("hostname") or alias,
+                "port": port,
+                "username": values.get("user") or defaults.get("user", ""),
+            }
+        )
+    return result
 
 
 def _servers():
@@ -113,6 +174,7 @@ def overview():
         "capabilities": list(projects.CAPABILITIES),
         "servers": rows,
         "projects": project_rows,
+        "ssh_hosts": ssh_hosts(),
         "warnings": [x for x in (server_error, project_error) if x],
     }
 
@@ -155,6 +217,72 @@ def _permissions(value, default):
         if not isinstance(item, str) or item not in projects.CAPABILITIES:
             raise profiles.ProfileError("权限值无效。")
     return tuple(dict.fromkeys(value))
+
+
+def update_server(
+    alias,
+    host=None,
+    port=None,
+    username=None,
+    name=None,
+    permissions=None,
+    password=None,
+):
+    alias = profiles.check_alias(alias)
+    if password is not None and password != "" and not isinstance(password, str):
+        raise profiles.ProfileError("密码格式无效。")
+    with projects.bind(None):
+        if not profiles.CONFIG.exists():
+            raise profiles.ProfileError("缺少 servers.toml，无法修改服务器。")
+        _, entries = profiles.load()
+        old = entries.get(alias)
+        if old is None:
+            raise profiles.ProfileError("服务器别名不存在，未覆盖。")
+        new_host = old.host if host is None else host
+        new_username = old.username if username is None else username
+        new_name = old.name if name is None else (name or alias)
+        if port is None:
+            new_port = old.port
+        else:
+            try:
+                new_port = int(port)
+            except (TypeError, ValueError):
+                raise profiles.ProfileError("端口应为 1 至 65535 的整数。") from None
+        grants = (
+            old.permissions
+            if permissions is None
+            else _permissions(permissions, projects.CAPABILITIES)
+        )
+        profile = profiles.Profile(
+            alias, new_host, new_port, new_username, new_name, grants
+        )
+        identity_changed = (
+            old.host.lower(),
+            old.port,
+            old.username,
+        ) != (profile.host.lower(), profile.port, profile.username)
+        existed = profiles.has_password(profile)
+        saved_password = False
+        if password:
+            profiles.save_password(profile, password, replace=True)
+            saved_password = True
+        try:
+            profiles.update(profile)
+        except Exception:
+            if saved_password and not existed:
+                profiles.delete_password(profile)
+            raise
+        if identity_changed and saved_password:
+            profiles.delete_password(old)
+        credential = profiles.has_password(profile)
+    return {
+        "server_id": alias,
+        "credential_configured": credential,
+        "identity_changed": identity_changed,
+        "hint": None
+        if credential is not False
+        else f"连接身份已修改，请在本机终端或页面重新设置 SSH 密码：bash sshlab-mcp.sh passwd {alias}",
+    }
 
 
 def add_server(

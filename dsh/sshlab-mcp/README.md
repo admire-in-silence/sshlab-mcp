@@ -3,7 +3,7 @@
 这是一个 DeepSeek Harness 组合包（bundle），包含两部分：
 
 - `@deepseek-ai/dsh-mcp-client` 连接本机 sshlab-mcp 的 stdio 服务，提供 `mcp__sshlab_mcp__*` 工具。
-- 一个纯本地 Host 插件与 Web 配置页面（侧边栏 **SSH 实验环境**），用表格查看、添加服务器和项目，测试连接、设置密码、切换默认服务器。页面接口使用 DSH 自带的登录认证，仅绑定本机。
+- 一个纯本地 Host 插件与 Web 配置页面（侧边栏 **SSH 实验环境**），用表格查看、添加、编辑服务器和项目，测试连接、设置密码、切换默认服务器。添加服务器时可从 `~/.ssh/config` 的 Host 列表导入主机、端口和用户名；添加项目时可通过 DSH 原生的 Windows 文件夹对话框选择本机目录。页面接口使用 DSH 自带的登录认证，仅绑定本机。
 
 npm 包不包含 Python 服务本身，也不会在安装时执行构建脚本。
 
@@ -23,7 +23,9 @@ dsh plugin --profile web add sshlab-mcp-dsh
 
 安装后不需要手动设置环境变量。打开 DSH Web 后，侧边栏会出现 **SSH 实验环境** 页面，可在其中添加服务器和项目。如果环境中已经存在 `SSHLAB_MCP_PYTHON` 或 `SSHLAB_MCP_ENTRY`，它们仍然优先于 `dsh.json`。桌面版 DSH 如果从图标启动，需要重启 DSH 使其重新加载插件和配置；移动仓库或重建 `.venv` 后重新执行 `--config-only`。安装后可用 `mcp__sshlab_mcp__load_tools` 加载并调用 `project_list` 验证。
 
-首次配置顺序：在页面添加服务器（填写别名、主机、端口、用户名，可同时设置 SSH 密码），添加项目（选择本机目录、远端根目录、远端 Python 和允许的服务器），然后点击“测试连接”。SSH 密码也可以稍后在页面或本机终端通过 `bash sshlab-mcp.sh passwd <别名>` 录入。
+首次配置顺序：在页面添加服务器（可先从 `~/.ssh/config` 导入，再填写别名、主机、端口、用户名，可同时设置 SSH 密码），添加项目（点击“选择文件夹”打开 Windows 文件夹对话框选择本机目录，再填写远端根目录、远端 Python 和允许的服务器），然后点击“测试连接”。SSH 密码也可以稍后在页面或本机终端通过 `bash sshlab-mcp.sh passwd <别名>` 录入。
+
+已登记的服务器可在表格中点击“编辑”再次修改名称、主机、端口、用户名和权限；修改主机、端口或用户名会使原有凭据失效，需要同时填写新密码，或保存后重新设置密码并测试连接。导入 `.ssh/config` 只读取 Host、HostName、User、Port（含 `Host *` 默认值），不会读取密钥或执行其中的 ProxyCommand。文件夹选择使用 DSH 的 `directoryPicker` 原生能力；如果 DSH 运行在远程浏览器模式并使用网页目录浏览，页面会提示改为手动输入路径。
 
 ## 在本地仓库安装（源码用户）
 

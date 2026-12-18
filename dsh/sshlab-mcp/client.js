@@ -12,10 +12,12 @@ window.__ModuleLoader__.load({
       '.sshlab-title{font-size:20px;font-weight:600;line-height:28px;margin:0}',
       '.sshlab-sub{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;margin:4px 0 0}',
       '.sshlab-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
-      '.sshlab-btn{border:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:18px;border-radius:6px;height:28px;padding:0 10px;cursor:pointer}',
+      '.sshlab-btn{appearance:none;box-sizing:border-box;border:.5px solid transparent;box-shadow:inset 0 0 0 var(--dsh-hairline-width,.5px) var(--dsh-button-outline-color,var(--dsw-alias-border-l3));background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:18px;border-radius:var(--dsw-radius-sm,6px);height:28px;padding:0 10px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:4px;color-scheme:inherit}',
       '.sshlab-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}',
-      '.sshlab-btn:disabled{opacity:.5;cursor:default}',
-      '.sshlab-primary{background:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-on-brand,#fff)}',
+      '.sshlab-btn:active:not(:disabled){background:var(--dsw-alias-interactive-bg-active)}',
+      '.sshlab-btn:disabled{opacity:.4;cursor:not-allowed}',
+      '.sshlab-primary{background:var(--dsw-alias-button-primary-fill);border-color:transparent;box-shadow:none;color:var(--dsw-alias-label-primary-foreground)}',
+      '.sshlab-primary:hover:not(:disabled){background:var(--dsw-alias-button-primary-hover)}',
       '.sshlab-card{border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1,var(--dsw-alias-bg-base));padding:14px}',
       '.sshlab-section-title{font-size:14px;font-weight:600;margin:0}',
       '.sshlab-section-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}',
@@ -35,8 +37,12 @@ window.__ModuleLoader__.load({
       '.sshlab-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:12px}',
       '.sshlab-field{display:flex;flex-direction:column;gap:4px;font-size:12px}',
       '.sshlab-field label{color:var(--dsw-alias-label-secondary)}',
-      '.sshlab-input{box-sizing:border-box;width:100%;height:30px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;padding:0 8px;outline:none}',
-      '.sshlab-input:focus{border-color:var(--dsw-alias-brand-primary)}',
+      '.sshlab-input{box-sizing:border-box;width:100%;height:30px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;padding:0 8px;outline:none;color-scheme:inherit}',
+      '.sshlab-input:focus{border-color:var(--dsw-alias-border-l3)}',
+      '.sshlab-input[readonly]{opacity:.7}',
+      '.sshlab-select{height:30px}',
+      '.sshlab-input-row{display:flex;align-items:center;gap:6px}',
+      '.sshlab-input-row .sshlab-input{flex:1;min-width:0}',
       '.sshlab-wide{grid-column:1/-1}',
       '.sshlab-perms{display:flex;flex-wrap:wrap;gap:10px;font-size:12px}',
       '.sshlab-check{display:inline-flex;align-items:center;gap:4px;cursor:pointer}',
@@ -71,6 +77,11 @@ window.__ModuleLoader__.load({
         pythonHint: '远端 Linux 上已有的 Python 解释器绝对路径。',
         serversAll: '全部', permsHint: '权限来自项目与服务器设置的交集。',
         testSummary: '连接成功', gpu: 'GPU', operationFailed: '操作失败', done: '完成',
+        edit: '编辑', editServerTitle: '编辑服务器', saveChanges: '保存修改', serverUpdated: '服务器配置已更新。',
+        passwordKeep: 'SSH 密码（留空保持不变）', chooseFolder: '选择文件夹',
+        sshImport: '从 ~/.ssh/config 导入', sshImportPlaceholder: '选择 SSH 配置中的主机…',
+        noSshConfig: '未发现可导入的 ~/.ssh/config 主机。',
+        sshImportHint: '只导入 Host、HostName、User 和 Port；密码仍需单独填写。',
       },
       en: {
         panel: 'SSH lab', title: 'SSH lab environment', subtitle: 'Configure sshlab-mcp servers and projects locally. SSH passwords stay on this computer.',
@@ -96,6 +107,11 @@ window.__ModuleLoader__.load({
         pythonHint: 'Absolute path of an existing Python interpreter on the remote host.',
         serversAll: 'All', permsHint: 'Effective grants are the intersection of project and server permissions.',
         testSummary: 'Connection succeeded', gpu: 'GPU', operationFailed: 'Operation failed', done: 'Done',
+        edit: 'Edit', editServerTitle: 'Edit server', saveChanges: 'Save changes', serverUpdated: 'Server configuration updated.',
+        passwordKeep: 'SSH password (leave blank to keep current)', chooseFolder: 'Choose folder',
+        sshImport: 'Import from ~/.ssh/config', sshImportPlaceholder: 'Select a host from SSH config…',
+        noSshConfig: 'No importable hosts found in ~/.ssh/config.',
+        sshImportHint: 'Imports only Host, HostName, User, and Port; the password is still entered separately.',
       },
     }
     async function api(action, payload) {
@@ -133,6 +149,7 @@ window.__ModuleLoader__.load({
         const [loading, setLoading] = React.useState(true)
         const [working, setWorking] = React.useState('')
         const [showServer, setShowServer] = React.useState(false)
+        const [editingAlias, setEditingAlias] = React.useState('')
         const [showProject, setShowProject] = React.useState(false)
         const [serverForm, setServerForm] = React.useState(blankServer([]))
         const [projectForm, setProjectForm] = React.useState(blankProject())
@@ -164,11 +181,33 @@ window.__ModuleLoader__.load({
         function setServerField(field, value) { setServerForm((old) => Object.assign({}, old, { [field]: value })) }
         function setProjectField(field, value) { setProjectForm((old) => Object.assign({}, old, { [field]: value })) }
         function openServerForm() {
+          setEditingAlias('')
           setServerForm(blankServer(capabilities()))
           setShowServer(true)
         }
+        function editServer(row) {
+          setEditingAlias(row.server_id)
+          setServerForm({
+            alias: row.server_id, name: row.name || '', host: row.host || '',
+            port: String(row.port || 22), username: row.username || '', password: '',
+            permissions: (row.permissions || []).slice(),
+          })
+          setPwAlias('')
+          setPwValue('')
+          setShowServer(true)
+        }
+        async function pickFolder() {
+          setWorking('pick_folder'); setError(''); setNotice('')
+          try {
+            const res = await api('pick_folder', {})
+            if (res.path) setProjectField('local_root', res.path)
+          } catch (e) {
+            setError((e && e.message) || String(e))
+          } finally { setWorking('') }
+        }
         async function submitServer(event) {
           event.preventDefault()
+          const editing = Boolean(editingAlias)
           const payload = {
             alias: serverForm.alias.trim(), name: serverForm.name.trim(), host: serverForm.host.trim(),
             port: Number(serverForm.port || 22), username: serverForm.username.trim(),
@@ -177,8 +216,17 @@ window.__ModuleLoader__.load({
           const password = serverForm.password
           if (password) payload.password = password
           setServerForm((old) => Object.assign({}, old, { password: '' }))
-          const result = await run('server_add', payload, t('serverAdded'))
-          if (result) { setShowServer(false); setServerForm(blankServer(capabilities())) }
+          const result = await run(
+            editing ? 'server_update' : 'server_add',
+            payload,
+            editing ? t('serverUpdated') : t('serverAdded')
+          )
+          if (result) {
+            if (result.hint) setNotice(result.hint)
+            setShowServer(false)
+            setEditingAlias('')
+            setServerForm(blankServer(capabilities()))
+          }
         }
         async function submitProject(event) {
           event.preventDefault()
@@ -219,26 +267,73 @@ window.__ModuleLoader__.load({
         }
         function field(label, value, onChange, options) {
           const opts = options || {}
+          const input = h('input', {
+            className: 'sshlab-input', value, onChange: (e) => onChange(e.target.value),
+            placeholder: opts.placeholder || '', type: opts.type || 'text',
+            autoComplete: opts.autoComplete || 'off',
+            disabled: !!working, readOnly: !!opts.disabled,
+          })
+          const control = opts.action
+            ? h('div', { className: 'sshlab-input-row' }, input, opts.action)
+            : input
           return h('div', { className: 'sshlab-field' + (opts.wide ? ' sshlab-wide' : '') },
             h('label', null, label),
-            h('input', { className: 'sshlab-input', value, onChange: (e) => onChange(e.target.value), placeholder: opts.placeholder || '', type: opts.type || 'text', autoComplete: opts.autoComplete || 'off', disabled: !!working }),
+            control,
             opts.hint ? h('div', { className: 'sshlab-hint' }, opts.hint) : null
+          )
+        }
+        function renderSshImport() {
+          const hosts = (data && data.ssh_hosts) || []
+          if (!hosts.length) {
+            return h('div', { className: 'sshlab-field sshlab-wide' },
+              h('label', null, t('sshImport')),
+              h('div', { className: 'sshlab-hint' }, t('noSshConfig'))
+            )
+          }
+          return h('div', { className: 'sshlab-field sshlab-wide' },
+            h('label', null, t('sshImport')),
+            h('select', {
+              className: 'sshlab-input sshlab-select', value: '', disabled: !!working,
+              onChange: (event) => {
+                const item = hosts.find((x) => x.alias === event.target.value)
+                if (!item) return
+                setServerForm((old) => Object.assign({}, old, {
+                  alias: item.alias, name: old.name || item.alias, host: item.host,
+                  port: String(item.port || 22), username: item.username || '', password: '',
+                }))
+              },
+            },
+              h('option', { value: '' }, t('sshImportPlaceholder')),
+              hosts.map((item) => h('option', { key: item.alias, value: item.alias },
+                item.alias + '  ·  ' + item.host + (item.username ? '  ·  ' + item.username : '')))
+            ),
+            h('div', { className: 'sshlab-hint' }, t('sshImportHint'))
           )
         }
         function renderServerForm() {
           if (!showServer) return null
+          const editing = Boolean(editingAlias)
+          const closeForm = () => {
+            setShowServer(false)
+            setEditingAlias('')
+            setServerForm(blankServer(capabilities()))
+          }
           return h('form', { className: 'sshlab-card', onSubmit: submitServer },
-            h('div', { className: 'sshlab-section-head' }, h('h3', { className: 'sshlab-section-title' }, t('addServerTitle')), h('button', { type: 'button', className: 'sshlab-btn', onClick: () => setShowServer(false), disabled: !!working }, t('close'))),
+            h('div', { className: 'sshlab-section-head' },
+              h('h3', { className: 'sshlab-section-title' }, editing ? t('editServerTitle') : t('addServerTitle')),
+              h('button', { type: 'button', className: 'sshlab-btn', onClick: closeForm, disabled: !!working }, t('close'))
+            ),
             h('div', { className: 'sshlab-form' },
-              field(t('alias'), serverForm.alias, (v) => setServerField('alias', v), { placeholder: 'lab' }),
+              editing ? null : renderSshImport(),
+              field(t('alias'), serverForm.alias, (v) => setServerField('alias', v), { placeholder: 'lab', disabled: editing }),
               field(t('name'), serverForm.name, (v) => setServerField('name', v)),
               field(t('host'), serverForm.host, (v) => setServerField('host', v), { placeholder: 'gpu.example.com' }),
               field(t('port'), serverForm.port, (v) => setServerField('port', v), { placeholder: '22' }),
               field(t('username'), serverForm.username, (v) => setServerField('username', v)),
-              field(t('optionalPassword'), serverForm.password, (v) => setServerField('password', v), { type: 'password', autoComplete: 'new-password', hint: t('passwordHint') }),
+              field(editing ? t('passwordKeep') : t('optionalPassword'), serverForm.password, (v) => setServerField('password', v), { type: 'password', autoComplete: 'new-password', hint: t('passwordHint') }),
             ),
             h('div', { className: 'sshlab-field sshlab-wide', style: { marginTop: '10px' } }, h('label', null, t('permissions')), permissionBoxes(serverForm.permissions, (v) => setServerField('permissions', v), !!working)),
-            h('div', { className: 'sshlab-row', style: { marginTop: '12px' } }, h('button', { type: 'submit', className: 'sshlab-btn sshlab-primary', disabled: !!working }, t('submit')))
+            h('div', { className: 'sshlab-row', style: { marginTop: '12px' } }, h('button', { type: 'submit', className: 'sshlab-btn sshlab-primary', disabled: !!working }, editing ? t('saveChanges') : t('submit')))
           )
         }
         function renderProjectForm() {
@@ -249,7 +344,7 @@ window.__ModuleLoader__.load({
             h('div', { className: 'sshlab-form' },
               field(t('projectId'), projectForm.new_project_id, (v) => setProjectField('new_project_id', v), { placeholder: 'demo', hint: t('projectIdHint') }),
               field(t('name'), projectForm.name, (v) => setProjectField('name', v)),
-              field(t('localRoot'), projectForm.local_root, (v) => setProjectField('local_root', v), { placeholder: 'C:/Work/demo', hint: t('localRootHint') }),
+              field(t('localRoot'), projectForm.local_root, (v) => setProjectField('local_root', v), { placeholder: 'C:/Work/demo', hint: t('localRootHint'), wide: true, action: h('button', { type: 'button', className: 'sshlab-btn', disabled: !!working, onClick: pickFolder }, t('chooseFolder')) }),
               field(t('remoteRoot'), projectForm.remote_root, (v) => setProjectField('remote_root', v), { placeholder: '/srv/demo', hint: t('remoteRootHint') }),
               field(t('python'), projectForm.python, (v) => setProjectField('python', v), { placeholder: '/usr/bin/python3', hint: t('pythonHint') }),
               field(t('datasets'), projectForm.datasets, (v) => setProjectField('datasets', v)),
@@ -294,6 +389,7 @@ window.__ModuleLoader__.load({
                 h('td', null, row.credential_configured === true ? h('span', { className: 'sshlab-tag sshlab-tag-ok' }, t('configured')) : row.credential_configured === false ? h('span', { className: 'sshlab-tag sshlab-tag-warn' }, t('notConfigured')) : h('span', { className: 'sshlab-tag' }, t('unknown'))),
                 h('td', null, row.active ? h('span', { className: 'sshlab-tag sshlab-tag-ok' }, t('yes')) : t('no')),
                 h('td', null, h('div', { className: 'sshlab-actions' },
+                  h('button', { type: 'button', className: 'sshlab-btn', disabled: !!working, onClick: () => editServer(row) }, t('edit')),
                   h('button', { type: 'button', className: 'sshlab-btn', disabled: !!working, onClick: () => { setPwAlias(row.server_id); setPwValue('') } }, t('setPassword')),
                   h('button', { type: 'button', className: 'sshlab-btn', disabled: !!working, onClick: () => testAlias(row.server_id) }, t('test')),
                   row.active ? null : h('button', { type: 'button', className: 'sshlab-btn', disabled: !!working, onClick: () => switchAlias(row.server_id) }, t('setDefault'))

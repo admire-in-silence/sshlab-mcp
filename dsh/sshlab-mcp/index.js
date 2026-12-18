@@ -10,10 +10,12 @@ export const inject = ['webServer']
 const ALLOWED = new Set([
   'status',
   'server_add',
+  'server_update',
   'server_password',
   'server_test',
   'server_switch',
   'project_add',
+  'pick_folder',
 ])
 const MAX_BODY = 64 * 1024
 const MAX_OUTPUT = 1024 * 1024
@@ -118,6 +120,32 @@ function reply(res, status, data) {
   res.end(JSON.stringify(data))
 }
 
+async function pickFolder(ctx) {
+  const picker =
+    (typeof ctx.get === 'function' ? ctx.get('directoryPicker') : undefined) ||
+    ctx.directoryPicker
+  if (!picker || typeof picker.capability !== 'function') {
+    return { ok: false, error: '当前 DSH 没有可用的目录选择器，请手动输入本机路径。' }
+  }
+  const capability = picker.capability()
+  if (!capability || capability.kind !== 'native' || typeof capability.pick !== 'function') {
+    return {
+      ok: false,
+      error: '当前 DSH 使用网页目录浏览而非 Windows 文件夹对话框，请手动输入本机路径。',
+    }
+  }
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 300000)
+  try {
+    const picked = await capability.pick(controller.signal)
+    return { ok: true, path: typeof picked === 'string' ? picked : null }
+  } catch {
+    return { ok: false, error: '打开 Windows 文件夹对话框失败，请手动输入本机路径。' }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export function apply(ctx) {
   const webServer = ctx.get('webServer')
   if (!webServer) return
@@ -144,7 +172,8 @@ export function apply(ctx) {
           reply(res, 400, { ok: false, error: '请求格式无效。' })
           return
         }
-        const result = await bridge(action, payload)
+        const result =
+          action === 'pick_folder' ? await pickFolder(ctx) : await bridge(action, payload)
         reply(res, 200, result)
       } catch {
         try { reply(res, 500, { ok: false, error: '内部错误。' }) } catch {}

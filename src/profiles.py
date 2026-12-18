@@ -232,6 +232,57 @@ def register(profile):
         atomic_save(CONFIG, cfg.encode("utf8"), data)
 
 
+def _server_block(profile, newline="\n"):
+    def quote(s):
+        return json.dumps(s, ensure_ascii=False)
+
+    lines = [
+        f"[servers.{profile.alias}]",
+        f"name = {quote(profile.name)}",
+        f"host = {quote(profile.host)}",
+        f"port = {profile.port}",
+        f"username = {quote(profile.username)}",
+    ]
+    if profile.permissions != CAPABILITIES:
+        lines.append("permissions = " + quote(list(profile.permissions)))
+    return newline.join(lines) + newline
+
+
+def update(profile):
+    """Replace one server block in place, preserving unrelated lines and comments."""
+    with editing():
+        data = CONFIG.read_bytes()
+        text = data.decode("utf-8-sig")
+        pattern = re.compile(
+            r"(?m)^[ \t]*\[servers\."
+            + re.escape(profile.alias)
+            + r"\][ \t]*(?:#.*)?\r?$"
+        )
+        match = pattern.search(text)
+        if match is None:
+            raise ProfileError("服务器别名不存在，无法修改。")
+        following = re.search(r"(?m)^[ \t]*\[", text[match.end() :])
+        end = match.end() + following.start() if following else len(text)
+        segment = text[match.start() : end]
+        lines = segment.splitlines(keepends=True)
+        keep = len(lines)
+        while keep > 1 and (
+            not lines[keep - 1].strip() or lines[keep - 1].lstrip().startswith("#")
+        ):
+            keep -= 1
+        preserve = "".join(lines[keep:])
+        newline = "\r\n" if "\r\n" in text else "\n"
+        updated = (
+            text[: match.start()]
+            + _server_block(profile, newline)
+            + preserve
+            + text[end:]
+        )
+        raw = updated.encode("utf8")
+        _parse_servers(raw)
+        atomic_save(CONFIG, raw, data)
+
+
 def activate(profile):
     with editing():
         data = CONFIG.read_bytes()
@@ -288,6 +339,19 @@ def has_password(profile):
     except error:
         return False
     except (KeyError, ValueError, AttributeError, TypeError):
+        return False
+
+
+def delete_password(profile):
+    """Remove the stored credential for this profile, if present."""
+    try:
+        api, error = credential_api()
+    except ProfileError:
+        return False
+    try:
+        api.CredDelete(profile.target, api.CRED_TYPE_GENERIC, 0)
+        return True
+    except error:
         return False
 
 

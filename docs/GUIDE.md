@@ -87,7 +87,7 @@ bash "$ssh_mcp" --project demo test lab
 
 `add` 新建别名，`passwd` 仅更新本机保存的密码。首次连接需要事先核对主机指纹并登记到 `known_hosts`。遇到主机密钥变化时暂停操作，人工确认。新增服务器后，还需在已有项目的 `servers` 数组中加入该别名。通过 `targets.<别名>` 单独配置其他服务器上的远端根、解释器或更小的权限。
 
-安装了 DSH 插件后，也可以在 DSH 侧边栏的 **SSH 实验环境** 页面用表格查看服务器与项目、添加条目、录入 SSH 密码、测试连接和切换默认服务器。页面接口需要 DSH 登录认证，密码只发送到本机 Host 并写入 Windows 凭据管理器。
+安装了 DSH 插件后，也可以在 DSH 侧边栏的 **SSH 实验环境** 页面用表格查看、编辑服务器与项目、添加条目、录入 SSH 密码、测试连接和切换默认服务器。添加服务器时可从 `~/.ssh/config` 导入主机、端口和用户名；添加项目时可通过 Windows 文件夹对话框选择本机目录。页面接口需要 DSH 登录认证，密码只发送到本机 Host 并写入 Windows 凭据管理器。
 
 其他 agent 连接 MCP 后，可以直接调用 `config_status`、`client_config`、`project_add`、`server_add` 查看和登记本机配置；MCP 不接收密码，`server_add` 后仍需在本机运行 `passwd`，再调用 `server_test` 验证。
 

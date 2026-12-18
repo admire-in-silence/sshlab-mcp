@@ -24,6 +24,16 @@ def dispatch(action, request):
             request.get("permissions"),
             request.get("password"),
         )
+    if action == "server_update":
+        return configuration.update_server(
+            request.get("alias", ""),
+            request.get("host"),
+            request.get("port"),
+            request.get("username"),
+            request.get("name"),
+            request.get("permissions"),
+            request.get("password"),
+        )
     if action == "server_password":
         return configuration.set_password(
             request.get("alias", ""), request.get("password", "")
