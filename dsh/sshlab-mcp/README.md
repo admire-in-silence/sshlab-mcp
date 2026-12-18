@@ -85,6 +85,23 @@ SSH 密码不会通过 MCP 对话传递。页面中输入的密码只发送到�
 - 凭据保存在 Windows 凭据管理器中。npm 内置运行时模式下，调用日志默认写在 `%USERPROFILE%\.sshlab-mcp\runtime\<版本>\logs\call-log.jsonl`；源码模式下写在 sshlab-mcp 安装目录的 `logs/call-log.jsonl`，都不会写入仓库。
 - 关闭或移除 bundle 会移除工具和页面，但不删除 `%USERPROFILE%\.sshlab-mcp\runtime\` 下的运行时和 sshlab-mcp 的项目配置、后台任务记录，可按需手动清理。
 
+## 发布（Trusted Publishing）
+
+仓库使用 npm Trusted Publishing（OIDC）发布 `sshlab-mcp-dsh`，不需要 `NPM_TOKEN` 或本地 OTP。首次需要 npm 包信任配置：
+
+```bash
+npm trust github sshlab-mcp-dsh --file publish-npm.yml --repository admire-in-silence/sshlab-mcp --allow-publish --yes
+```
+
+发布新版本：
+
+```bash
+git tag dsh-v<版本号>
+git push origin dsh-v<版本号>
+```
+
+`.github/workflows/publish-npm.yml` 会在 tag 版本与 `package.json` 一致时运行 `npm publish --access public`；也可以在 GitHub Actions 页面手动触发 `workflow_dispatch`。工作流只需要 `id-token: write` 权限，不读取任何长期 npm token。
+
 ## 许可证
 
 本项目采用 Apache License 2.0，版权署名见 `NOTICE`，完整条款见 `LICENSE`。

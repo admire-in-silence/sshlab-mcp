@@ -1,0 +1,40 @@
+name: Publish sshlab-mcp-dsh
+
+on:
+  push:
+    tags:
+      - 'dsh-v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: npm-publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dsh/sshlab-mcp
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+      - name: Verify tag matches package version
+        if: startsWith(github.ref, 'refs/tags/dsh-v')
+        shell: bash
+        run: |
+          expected="${GITHUB_REF_NAME#dsh-v}"
+          actual="$(node -p "require('./package.json').version")"
+          echo "tag version: $expected"
+          echo "package version: $actual"
+          test "$expected" = "$actual"
+      - name: Publish package
+        run: npm publish --access public
