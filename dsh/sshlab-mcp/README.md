@@ -1,13 +1,15 @@
 # sshlab-mcp DSH plugin
 
+> **风险提示**：本插件提供的工具会通过 SSH 对远端服务器执行文件同步、传输、任务启动和停止等写操作。请在生产环境中谨慎使用，先核对目标项目、服务器、路径、权限和将要执行的命令，并对重要数据做好备份。因工具错误、配置不当、误操作或其他使用本插件造成的一切损失，作者概不负责，由使用者自行承担。
+
 这是一个 DeepSeek Harness 组合包（bundle），包含两部分：
 
 - `@deepseek-ai/dsh-mcp-client` 连接本机 sshlab-mcp 的 stdio 服务，提供 `mcp__sshlab_mcp__*` 工具。
 - 一个纯本地 Host 插件与 Web 配置页面（侧边栏 **SSH 实验环境**），用表格查看、添加、编辑服务器和项目，测试连接、设置密码、切换默认服务器。添加服务器时可从 `~/.ssh/config` 的 Host 列表导入主机、端口和用户名；添加项目时可通过 DSH 原生的 Windows 文件夹对话框选择本机目录。页面接口使用 DSH 自带的登录认证，仅绑定本机。
 
-## 推荐：在 DSH 的 PTC 模式下使用
+## 只推荐：在 DSH 的 PTC 模式下使用
 
-推荐在 DSH 的 PTC（`run_code`）模式下使用 sshlab-mcp 工具：先通过 `mcp__sshlab_mcp__load_tools` 按需加载，再在一次 `run_code` 执行中组合调用所需工具，避免把 48 个工具全部展开到主对话。bundle 的会话事件监听只响应 PTC 的 `tool/ptc-dispatch-start` 和 `tool/ptc-dispatch` 事件；DSH 标准模式直接调用 sshlab-mcp 工具时不会触发自动打开的 MCP 日志终端。
+在 DeepSeek Harness 中**只推荐在 PTC（`run_code`）模式下使用 sshlab-mcp 工具**，不建议在标准模式下直接调用：先通过 `mcp__sshlab_mcp__load_tools` 按需加载，再在一次 `run_code` 执行中组合调用所需工具，避免把 48 个工具全部展开到主对话。bundle 的会话事件监听只响应 PTC 的 `tool/ptc-dispatch-start` 和 `tool/ptc-dispatch` 事件；DSH 标准模式直接调用 sshlab-mcp 工具时不会触发自动打开的 MCP 日志终端。
 
 需要查看概况时，可一次调用 `server_overview(sections=["jobs","transfers","monitor"])`。这会读取本机统计，不连接 SSH。
 
