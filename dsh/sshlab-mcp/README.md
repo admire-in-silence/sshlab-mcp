@@ -21,6 +21,12 @@ npm 包内置 sshlab-mcp 的 Python 服务源码和锁定版本的依赖清单�
 dsh plugin --profile web add sshlab-mcp-dsh
 ```
 
+源码仓库内提供了 `scripts/install_dsh.py`：它会并行探测官方 npm 源与国内 `npmmirror` 源的响应和下载速率，自动选择最快的可用源执行上述安装，并在失败时重试其他可用源（可用 `SSHLAB_MCP_NPM_REGISTRY` 强制指定源）。不运行脚本时，国内网络也可以手动指定镜像：
+
+```bash
+dsh plugin --profile web add sshlab-mcp-dsh --registry https://registry.npmmirror.com/
+```
+
 安装完成后，插件首次加载（打开 DSH Web 或首次连接 MCP）会自动执行环境初始化，不需要提前安装 sshlab-mcp 源码，也不需要运行 `register_dsh.py`：
 
 1. 查找可用的 Python 3.11+ 解释器：优先使用 `SSHLAB_MCP_SYSTEM_PYTHON`。仅在 DSH Desktop 运行时（`DSH_PROFILE=desktop` 或 Electron 进程）或显式设置了 `DSH_PRIMARY_RUNTIME` 时，才尝试 DSH 自带的 primary runtime Python（默认位于 `%USERPROFILE%\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe`，需平台和架构匹配并支持 `venv`）；其余情况跳过该目录，依次尝试系统 `py -3.11`、`python`、`python3`。不会向 DSH 自带的 Python 环境安装依赖。

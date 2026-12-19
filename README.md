@@ -60,6 +60,18 @@ bash "$ssh_mcp" --project demo --all --once
 dsh plugin --profile web add sshlab-mcp-dsh
 ```
 
+在源码仓库内也可以运行安装脚本：它会并行探测官方 npm 源与国内 `npmmirror` 源的响应和下载速率，自动选择最快的可用源执行 `dsh plugin --profile web add sshlab-mcp-dsh`，失败时自动尝试其他可用源，并支持用 `SSHLAB_MCP_NPM_REGISTRY` 强制指定源：
+
+```bash
+.venv/Scripts/python.exe -IB -X utf8 scripts/install_dsh.py --profile web
+```
+
+不使用脚本时，国内网络也可以手动指定 npm 镜像：
+
+```bash
+dsh plugin --profile web add sshlab-mcp-dsh --registry https://registry.npmmirror.com/
+```
+
 npm 包不包含已安装的 Python 依赖；首次加载插件时 Host 端会自动查找可用的 Python 3.11+（仅在 DSH Desktop 或显式设置 `DSH_PRIMARY_RUNTIME` 时优先使用 DSH 自带的 primary runtime Python，否则使用本机 Python）、在 `%USERPROFILE%\.sshlab-mcp\runtime\<版本>\` 创建虚拟环境并安装依赖，然后写入 `%USERPROFILE%\.sshlab-mcp\dsh.json`。首次初始化需要联网；安装依赖前会并行探测官方 PyPI 与国内镜像（清华、阿里云）的响应和下载速率，自动选择最快的可用源，可用 `SSHLAB_MCP_PIP_INDEX_URL` 指定源，或由 `PIP_INDEX_URL` 保持已有配置。在 **SSH 实验环境** 页面可查看安装进度，失败后可以重试。服务完成依赖检查和工具注册验证后才会启用新运行环境。也可以用源码方式生成连接包并安装到指定 profile：
 
 ```bash
@@ -95,7 +107,7 @@ bash "$ssh_mcp" --project demo projects
 | `src/` | [MCP 入口](src/launch.py)、[终端入口](src/cli.py)、[工具实现](src/server.py) 及后台任务 |
 | `docs/` | [配置流程](docs/CONFIGURATION.md)、[使用指南](docs/GUIDE.md)、[接口手册](docs/API.md)、[MCP 客户端接入](docs/MCP_CLIENTS.md)、[数据库](docs/DATABASE.md)、[升级与回滚](docs/UPGRADE.md)、[验收记录](docs/TEST_REPORT.md) |
 | `examples/` | [项目示例](examples/projects.example.toml)、[服务器示例](examples/servers.example.toml)、[AGENTS.md 模板](examples/AGENTS.example.md)、[SKILL.md 模板](examples/sshlab-mcp/SKILL.md) |
-| `scripts/` | [注册](scripts/register.py)、[DSH 注册](scripts/register_dsh.py)、[部署验证](scripts/verify.py)、[性能测量](scripts/benchmarks.py) |
+| `scripts/` | [注册](scripts/register.py)、[DSH 注册](scripts/register_dsh.py)、[DSH npm 安装](scripts/install_dsh.py)、[部署验证](scripts/verify.py)、[性能测量](scripts/benchmarks.py) |
 | `dsh/` | [DSH 插件包](dsh/sshlab-mcp/README.md)，MCP 连接与 Web 配置页面 |
 | `tests/` | 离线回归测试和 [Git Bash 启动测试](tests/test_launcher.sh) |
 | `requirements/` | [运行依赖](requirements/requirements.txt)、[开发依赖](requirements/requirements-dev.txt)、[运行锁定清单](requirements/requirements-lock.txt)、[开发锁定清单](requirements/requirements-dev-lock.txt) |
