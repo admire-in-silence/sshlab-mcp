@@ -147,7 +147,11 @@ def details():
     }
 
 
-def test_unchanged_full_scan_uses_constant_writes(tree):
+@pytest.mark.parametrize("same_tick", [True, False])
+def test_unchanged_full_scan_uses_constant_writes(tree, monkeypatch, same_tick):
+    if same_tick:
+        stamp = indexing.time.time()
+        monkeypatch.setattr(indexing.time, "time", lambda: stamp)
     _, ssh, root = tree
     for i in range(23):
         (root / f"{i}.py").write_text("def hello():pass")

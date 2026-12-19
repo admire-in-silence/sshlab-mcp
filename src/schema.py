@@ -78,6 +78,12 @@ LOOKUPS = {
     "by_training_job_seq": "training_events(job_id,seq)",
     "by_transfer_seq": "transfer_events(transfer_id,seq)",
     "by_remote_task": "submissions(remote_task_id)",
+    "by_work_history": "work(kind,active DESC,updated DESC,id)",
+    "by_job_history": "submissions(created_at DESC,submission_id) WHERE task_status!='REUSED'",
+    "by_experiment_history": "experiments(created_at DESC,experiment_id)",
+    "by_artifact_path": "experiment_artifacts(path,experiment_id)",
+    "by_job_state": "submissions(task_status)",
+    "by_work_state": "work(kind,active,state)",
 }
 
 
@@ -115,7 +121,7 @@ def initialize(folder, base, profile, *, opened=None):
         if (
             c.execute("PRAGMA user_version").fetchone()[0] == VERSION
             and server_registered(c, profile)
-            and not missing_indexes(c)
+            and not missing_objects(c)
         ):
             return
         with writer(path):
@@ -133,10 +139,62 @@ def server_registered(c, profile):
     return True
 
 
-def missing_indexes(c):
-    return LOOKUPS.keys() - {
-        row[0] for row in c.execute("SELECT name FROM sqlite_master WHERE type='index'")
+def history_triggers():
+    # Change the key in the writer's transaction, including writes by older v21
+    # processes. Only fields visible in cached lists affect their cursors.
+    watched = {
+        "work": ("'work:' || {row}.kind", ""),
+        "submissions": (
+            "'jobs'",
+            "submission_id,task_status,remote_task_id,gpu_config,created_at,experiment_id",
+        ),
+        "experiments": (
+            "'experiments'",
+            "experiment_id,experiment_name,training_task_id,experiment_status,created_at",
+        ),
+        "experiment_artifacts": ("'artifacts'", "experiment_id,path"),
+        "file_index": (
+            "'tree:' || {row}.workspace_id",
+            "last_seen_at,last_verified_at,last_seen_scan_id",
+        ),
     }
+    for table, (key, fields) in watched.items():
+        actions = (
+            ("UPDATE",) if table == "file_index" else ("INSERT", "UPDATE", "DELETE")
+        )
+        for action in actions:
+            name = f"history_{table}_{action.lower()}"
+            row = "OLD" if action == "DELETE" else "NEW"
+            condition = ""
+            if action == "UPDATE" and fields:
+                condition = " WHEN " + " OR ".join(
+                    f"OLD.{field} IS NOT NEW.{field}" for field in fields.split(",")
+                )
+            yield (
+                name,
+                f"""CREATE TRIGGER IF NOT EXISTS {name} AFTER {action} ON {table}{condition}
+                BEGIN INSERT INTO settings(key,value) VALUES ('page:' || {key.format(row=row)}, 1)
+                ON CONFLICT(key) DO UPDATE SET value=value+1; END""",
+            )
+
+
+TRIGGERS = dict(history_triggers())
+
+
+def missing_objects(c):
+    return (LOOKUPS.keys() | TRIGGERS.keys()) - {
+        row[0]
+        for row in c.execute(
+            "SELECT name FROM sqlite_master WHERE type IN ('index','trigger')"
+        )
+    }
+
+
+def page_revision(c, name):
+    row = c.execute(
+        "SELECT value FROM settings WHERE key=?", ("page:" + name,)
+    ).fetchone()
+    return row[0] if row else "0"
 
 
 def initialize_locked(c, path, folder, base, profile):
@@ -198,14 +256,16 @@ def initialize_locked(c, path, folder, base, profile):
             )
             if not server_registered(c, profile):
                 raise ValueError("Server identity mismatch")
-    # Additive indexes also work with existing v21 clients. Only take a
-    # write lock when upgrading a database that actually lacks an index.
-    missing = missing_indexes(c)
+    # Additive objects preserve v21 clients. Only lock on the first upgrade.
+    missing = missing_objects(c)
     if missing:
         with c:
             c.execute("BEGIN IMMEDIATE")
             for name in sorted(missing):
-                c.execute(f"CREATE INDEX IF NOT EXISTS {name} ON {LOOKUPS[name]}")
+                if name in TRIGGERS:
+                    c.execute(TRIGGERS[name])
+                else:
+                    c.execute(f"CREATE INDEX IF NOT EXISTS {name} ON {LOOKUPS[name]}")
 
 
 def mirror(c, key, profile, initial=False):

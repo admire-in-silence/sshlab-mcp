@@ -36,8 +36,8 @@ def main():
         import calllog
 
         calllog.maintain()
-    except Exception:  # noqa: BLE001 -- log maintenance must never block startup
-        pass
+    except Exception:  # noqa: BLE001 -- optional logging cannot prevent MCP startup
+        print("Call log maintenance unavailable.", file=sys.stderr)
     mcp.run(transport="stdio")
 
 

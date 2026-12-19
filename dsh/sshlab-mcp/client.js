@@ -57,6 +57,10 @@ window.__ModuleLoader__.load({
       zh: {
         panel: 'SSH 实验环境', title: 'SSH 实验环境', subtitle: '在本机配置 sshlab-mcp 的服务器与项目；SSH 密码只在本机保存。',
         refresh: '刷新', loading: '正在读取配置…', working: '正在处理…',
+        starting: '正在检查运行环境…', waiting: '正在等待另一个安装进程…',
+        findingPython: '正在查找 Python 3.11 或更高版本…', venv: '正在创建 Python 环境…',
+        dependencies: '正在安装运行依赖，首次安装可能需要几分钟…', verifying: '正在检查 MCP 工具…',
+        retry: '重试', setupFailed: '初始化失败。请检查安装文件、Python 3.11 和网络连接后重试。',
         servers: '服务器', projects: '项目', addServer: '添加服务器', addProject: '添加项目',
         alias: '别名', name: '名称', host: '主机', port: '端口', username: '用户名', password: 'SSH 密码',
         permissions: '权限', credential: '凭据', configured: '已配置', notConfigured: '未配置', unknown: '未知',
@@ -89,6 +93,10 @@ window.__ModuleLoader__.load({
       en: {
         panel: 'SSH lab', title: 'SSH lab environment', subtitle: 'Configure sshlab-mcp servers and projects locally. SSH passwords stay on this computer.',
         refresh: 'Refresh', loading: 'Loading configuration…', working: 'Working…',
+        starting: 'Checking the runtime…', waiting: 'Waiting for another installer…',
+        findingPython: 'Looking for Python 3.11 or later…', venv: 'Creating the Python environment…',
+        dependencies: 'Installing dependencies. The first setup can take a few minutes…', verifying: 'Checking MCP tools…',
+        retry: 'Retry', setupFailed: 'Setup failed. Check the installation files, Python 3.11 and network access, then retry.',
         servers: 'Servers', projects: 'Projects', addServer: 'Add server', addProject: 'Add project',
         alias: 'Alias', name: 'Name', host: 'Host', port: 'Port', username: 'Username', password: 'SSH password',
         permissions: 'Permissions', credential: 'Credential', configured: 'Configured', notConfigured: 'Not configured', unknown: 'Unknown',
@@ -160,13 +168,42 @@ window.__ModuleLoader__.load({
         const [projectForm, setProjectForm] = React.useState(blankProject())
         const [pwAlias, setPwAlias] = React.useState('')
         const [pwValue, setPwValue] = React.useState('')
-        async function load() {
-          setLoading(true)
-          try { const res = await api('status', {}); setData(res); setError('') }
-          catch (e) { setError((e && e.message) || String(e)) }
-          finally { setLoading(false) }
+        const [stage, setStage] = React.useState('starting')
+        const poll = React.useRef({ timer: null, generation: 0 })
+        function stopPolling() {
+          clearTimeout(poll.current.timer)
+          poll.current.generation++
         }
-        React.useEffect(() => { load() }, [])
+        async function load(retry = false) {
+          stopPolling()
+          const generation = poll.current.generation
+          const current = () => generation === poll.current.generation
+          setLoading(true)
+          setError('')
+          try {
+            const status = await api(retry === true ? 'runtime_retry' : 'runtime_status')
+            if (!current()) return
+            if (status.stage === 'failed') {
+              const phase = status.failedAt === 'python' ? 'findingPython' : status.failedAt
+              throw new Error((phase ? t(phase) + ' ' : '') + t('setupFailed'))
+            }
+            if (status.stage !== 'ready') {
+              setStage(status.stage === 'python' ? 'findingPython' : status.stage)
+              poll.current.timer = setTimeout(() => load(), 1000)
+              return
+            }
+            setStage('loading')
+            const res = await api('status')
+            if (current()) setData(res)
+          } catch (e) {
+            if (current()) setError((e && e.message) || String(e))
+          }
+          if (current()) setLoading(false)
+        }
+        React.useEffect(() => {
+          load()
+          return stopPolling
+        }, [])
         async function run(action, payload, okText) {
           setWorking(action); setError(''); setNotice('')
           try {
@@ -437,7 +474,7 @@ window.__ModuleLoader__.load({
                 h('h1', { className: 'sshlab-title' }, t('title')),
                 h('p', { className: 'sshlab-sub' }, t('subtitle'))
               ),
-              working ? h('div', { className: 'sshlab-dim' }, t('working')) : (loading ? h('div', { className: 'sshlab-dim' }, t('loading')) : null)
+              working ? h('div', { className: 'sshlab-dim' }, t('working')) : (loading ? h('div', { className: 'sshlab-dim', role: 'status' }, t(stage)) : null)
             ),
             error ? h('div', { className: 'sshlab-error', role: 'alert' }, error) : null,
             notice ? h('div', { className: 'sshlab-notice', role: 'status' }, notice) : null,
@@ -461,7 +498,9 @@ window.__ModuleLoader__.load({
               )
             ) : null,
             data && data.warnings && data.warnings.length ? data.warnings.map((warning, i) => h('div', { key: i, className: 'sshlab-error' }, warning)) : null,
-            data ? renderServers() : (loading ? h('div', { className: 'sshlab-dim' }, t('loading')) : null),
+            data ? renderServers() : (error && !loading ? h('div', null,
+              h('button', { type: 'button', className: 'sshlab-btn sshlab-primary', onClick: () => load(true) }, t('retry'))
+            ) : null),
             data ? renderProjects() : null
           )
         )

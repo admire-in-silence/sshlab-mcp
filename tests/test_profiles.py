@@ -281,6 +281,8 @@ def test_cli_selected_view(config):
     for filename in (
         "terminal.py",
         "projects.py",
+        "project_rules.py",
+        "timings.py",
         "cli.py",
         "profiles.py",
         "watch.py",

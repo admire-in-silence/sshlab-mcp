@@ -355,6 +355,29 @@ def test_server(alias, *, switch=False):
     }
 
 
+def project_directory(location, *, require_absolute=False):
+    """Resolve CLI and MCP input before launch.py's change of directory."""
+    if not isinstance(location, str):
+        raise projects.ProjectError("请指定本机项目目录。")
+    if (
+        sys.platform == "win32"
+        and location.startswith("/")
+        and len(location) >= 3
+        and location[2] == "/"
+        and location[1].isalpha()
+    ):
+        location = location[1] + ":" + location[2:]
+    local = Path(location).expanduser()
+    if not local.is_absolute():
+        if require_absolute or local.anchor:
+            raise projects.ProjectError("请指定本机项目绝对路径。")
+        local = projects.START / local
+    local = projects.local_root(local.as_posix())
+    if not local.is_dir():
+        raise projects.ProjectError("本机目录不存在。")
+    return local
+
+
 def add_project(
     new_project_id,
     local_root,
@@ -372,18 +395,7 @@ def add_project(
     if not isinstance(servers, (list, tuple)) or not servers:
         raise projects.ProjectError("请至少指定一个服务器别名。")
     servers = [profiles.check_alias(x) for x in servers]
-    location = local_root or str(projects.START)
-    if (
-        sys.platform == "win32"
-        and location.startswith("/")
-        and len(location) >= 3
-        and location[2] == "/"
-        and location[1].isalpha()
-    ):
-        location = location[1] + ":" + location[2:]
-    local = Path(location).expanduser().absolute()
-    if not local.is_dir():
-        raise projects.ProjectError("本机目录不存在。")
+    local = project_directory(local_root)
     group = projects.identifier(primary)
     grants = list(
         dict.fromkeys(

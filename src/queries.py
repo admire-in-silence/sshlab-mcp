@@ -2,7 +2,6 @@
 
 import base64
 import fnmatch
-import hashlib
 import json
 import time
 from pathlib import PurePosixPath
@@ -10,22 +9,11 @@ from pathlib import PurePosixPath
 import indexing
 import projects
 import remote_files
+import schema
 import structure
 from bounded import ByteCache
-from ledger import for_profile
+from ledger import database_identity, for_profile
 from responses import page, page_size, start_at, text_page, version, window
-
-
-def database_identity(db):
-    info = db.path.stat()
-    return (
-        db.profile.project.id,
-        db.profile.project.version,
-        db.profile.scope,
-        str(db.path),
-        info.st_dev,
-        info.st_ino,
-    )
 
 
 def indexed(db, ssh, w, source, cursor, detail, options, read):
@@ -120,13 +108,7 @@ def names_page(c, key, root, depth, listing, token, limit, cursor, detail):
     fields = "relative_path,file_type"
     if not listing and detail != "compact":
         # A point verification can advance timestamps without a new snapshot.
-        stamps = hashlib.sha256(token.encode())
-        for row in c.execute(
-            "SELECT last_seen_at,last_verified_at" + table + " ORDER BY relative_path",
-            args,
-        ):
-            stamps.update(repr(tuple(row)).encode())
-        token = stamps.hexdigest()
+        token = version([token, schema.page_revision(c, "tree:" + key)])
         fields = indexing.COLUMNS["detail"]
         scan, completed = indexing.last_full_scan(c, key)
 

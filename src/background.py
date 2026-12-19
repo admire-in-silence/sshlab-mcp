@@ -101,7 +101,7 @@ def wake_signal(db, kind):
 
 
 def ensure(db, kind):
-    if not db.pending(kind) and not db.events(waiting=True, kind=kind):
+    if not db.pending(kind) and not db.waiting(kind):
         return False
     if alive(db, kind):
         wake(db, kind)
@@ -144,7 +144,7 @@ def ensure(db, kind):
     deadline = time.monotonic() + 4
     delay = 0.025
     while time.monotonic() < deadline:
-        if alive(db, kind) or not db.pending(kind):
+        if alive(db, kind) or not (db.pending(kind) or db.waiting(kind)):
             return True
         if child.poll() is not None:
             break
@@ -155,45 +155,86 @@ def ensure(db, kind):
 
 _recovered = set()
 _recovery_lock = threading.Lock()
+_recovering = set()
+_retries = {}
+_RECOVERY_ERRORS = (
+    OSError,
+    ValueError,
+    sqlite3.Error,
+    profiles.ProfileError,
+    projects.ProjectError,
+)
 
 
 def recover_once(project):
+    """Retry only failed queues on subsequent live operations in this project."""
     if project != projects.current():
         raise projects.ProjectError("不能恢复其他项目的队列。")
+    key = project.version
     with _recovery_lock:
-        if project.version not in _recovered:
-            recover()
-            _recovered.add(project.version)
+        if key in _recovered:
+            return True
+        if key in _recovering:
+            return False
+        completed, failures, deadline = _retries.get(key, (set(), 0, 0))
+        if time.monotonic() < deadline:
+            return False
+        _recovering.add(key)
+    success = False
+    try:
+        success = recover(completed)
+        return success
+    finally:
+        with _recovery_lock:
+            _recovering.remove(key)
+            if success:
+                _retries.pop(key, None)
+                _recovered.add(key)
+            else:
+                delay = min(60, 2 ** min(failures, 6))
+                _retries[key] = completed, failures + 1, time.monotonic() + delay
 
 
-def recover():
+def recover(completed=None):
     import ledger
 
+    if completed is None:
+        completed = set()
     try:
         entries = profiles.load()[1]
-    except (projects.ProjectError, profiles.ProfileError):
-        return
+    except _RECOVERY_ERRORS:
+        return False
+    success = True
     for profile in entries.values():
         try:
-            if not (ledger.directory(profile) / "tasks.sqlite3").exists():
+            if not (ledger.directory(profile) / "tasks.sqlite3").is_file():
                 continue
-        except (OSError, ValueError, projects.ProjectError):
+        except _RECOVERY_ERRORS:
+            success = False
             continue
         with request():
             for kind in ("watch", "transfer"):
+                key = (profile.scope, kind)
+                if key in completed:
+                    continue
                 try:
                     db = for_profile(profile)
-                    if db.pending(kind) and not alive(db, kind):
-                        recover_due(db, kind)
-                    ensure(db, kind)
-                except (
-                    OSError,
-                    ValueError,
-                    sqlite3.Error,
-                    profiles.ProfileError,
-                    projects.ProjectError,
-                ):
-                    pass
+                    if db.pending(kind):
+                        if not alive(db, kind):
+                            recover_due(db, kind)
+                    elif not db.waiting(kind):
+                        completed.add(key)
+                        continue
+                    # A worker can finish between the initial check and ensure().
+                    if ensure(db, kind) is False and (
+                        db.pending(kind) or db.waiting(kind)
+                    ):
+                        success = False
+                        continue
+                    completed.add(key)
+                except _RECOVERY_ERRORS:
+                    success = False
+    return success
 
 
 def recover_due(db, kind):
@@ -350,5 +391,5 @@ def _serve(db, kind, profile):
                 ssh.close()
         # A producer may have queued work just before we released the lock.
         projects.verify(profile.project)
-        if not db.pending(kind) and not db.events(waiting=True, kind=kind):
+        if not db.pending(kind) and not db.waiting(kind):
             return

@@ -1,15 +1,17 @@
 # sshlab-mcp 使用说明
 
-[快速入口](../README.md) · [项目配置](../examples/projects.example.toml) · [服务器配置](../examples/servers.example.toml) · [接口手册](API.md) · [状态库](DATABASE.md) · [升级与回滚](UPGRADE.md) · [测试报告](TEST_REPORT.md)
+[快速入口](../README.md) · [配置流程](CONFIGURATION.md) · [项目配置](../examples/projects.example.toml) · [服务器配置](../examples/servers.example.toml) · [接口手册](API.md) · [状态库](DATABASE.md) · [升级与回滚](UPGRADE.md) · [测试报告](TEST_REPORT.md)
 
 同一 Windows 用户下的 Codex 项目共用一套 `sshlab_mcp` 程序。Codex、MCP、配置解析、SQLite、队列调度和通知都在本机。服务通过 SSH 使用 Linux 服务器已有的 Python，按需在内存中运行文件操作和训练管理代码。服务器无须访问 OpenAI，也无须安装 Codex、MCP、数据库或常驻服务。
+
+首次使用请按[配置流程](CONFIGURATION.md)接入客户端、登记服务器和项目，再验证连接。已经能连接的项目可直接[配置项目规则和技能](CONFIGURATION.md#配置项目规则和技能)。
 
 ## 从一个新会话开始
 
 1. 在 Codex 打开本机项目或其子目录。让 Codex 依次调用 `project_list` 和 `server_list`，核对项目、服务器和有效权限。
 2. 在后续调用中保持同一组 `project_id` 与 `server_id`。只看本机时用 `workspace_status(source="cache")`。需要查看真实资源、写入或启动训练前，先用 `workspace_status(source="live")` 核实路径、解释器、GPU 和空间。
 3. 工作区先看 `workspace_list`。通过 `workspace_tree`、`search_symbols`、`search_config` 定位，再按需调用 `read_symbol` 或分页的 `read_file`。变更摘要出现后用 `workspace_changes` 查明细。
-4. 新会话工具列表应包含 48 项。早先已打开的会话可能保留旧版列表。若看不到 `project_list`，重新打开项目或重启客户端。
+4. 服务提供 48 个工具。按需加载的客户端可能只展示其中一部分。看不到 `project_list` 时先搜索或按需加载，仍找不到再重新打开项目或重启客户端。
 
 可直接向 Codex 提这类要求。
 
@@ -19,7 +21,9 @@
 
 ## 项目如何匹配
 
-服务以启动时的工作目录为准，选择包含该目录的最深登记目录。显式传入 `project_id` 可以从任意目录选择已登记项目，仅当前调用生效。项目未匹配时允许查看项目和服务器列表，其他操作需要选择已登记的项目。程序只信任本机用户配置，不从仓库读取项目登记或加载仓库的 `.env`。
+服务以启动时的工作目录为准，选择包含该目录的最深登记目录。显式传入 `project_id` 可以从任意目录选择已登记项目，仅当前调用生效。项目未匹配时可查看本机配置、登记服务器或新项目。已有项目的业务操作需要指定项目。程序只信任本机用户配置，不从仓库读取项目登记或加载仓库的 `.env`。
+
+直接启动和 DSH 代理启动都会保留客户端传入的目录。`project_add(local_root=".")` 与 Git Bash 的 `project-add --local .` 都按各自启动时的工作目录登记。客户端工作目录与实际项目不一致时请使用绝对路径。DSH 网页登记需选择文件夹或手动输入绝对路径。
 
 每个项目有独立的本机根、远端根、解释器、相对路径映射及权限。一个项目可连接多台服务器，同一台服务器可服务多个项目。复用相同登录身份时，共用 Windows 登录凭据。任务、传输、实验、文件索引、扫描进度、终端记录和操作日志分别存储。
 
@@ -32,6 +36,7 @@
 ```bash
 ssh_mcp="$PWD/sshlab-mcp.sh"
 bash "$ssh_mcp" projects
+# 若尚未登记服务器，先运行 bash "$ssh_mcp" add lab
 bash "$ssh_mcp" servers
 bash "$ssh_mcp" project-add --help
 ```
@@ -46,7 +51,7 @@ bash "$ssh_mcp" --project demo projects
 bash "$ssh_mcp" --project demo doctor --server lab
 ```
 
-登记会检查本机路径、可用别名和重复项，只写入用户的 `projects.toml`。不会创建远端目录、连接 SSH 或改变默认服务器。首次联网检查可用下列命令。
+登记会检查本机路径、可用别名和重复项，只写入用户的 `projects.toml`。不会创建远端目录、连接 SSH 或改变默认服务器。首次联网前先核对主机指纹并登记到 `~/.ssh/known_hosts`，再用下列命令检查。
 
 ```bash
 bash "$ssh_mcp" --project demo test lab
@@ -76,20 +81,21 @@ bash "$ssh_mcp" --project demo doctor --server lab --live
 | `~/.ssh/known_hosts` | 经可信方式核实的 SSH 主机密钥 |
 | Windows 凭据管理器 | 当前用户下的普通凭据，名称前缀为 `SSHLabMCP/` |
 
-设置了 `CODEX_HOME` 时，使用其下的用户配置与 `sshlab-mcp/`。修改前先做本机备份，保留已有条目。不要把示例文件整体覆盖到现有文件上。密码仅通过 Git Bash 终端隐藏录入，请勿放入 TOML、聊天、命令参数、日志或项目仓库。
+设置了 `CODEX_HOME` 时，使用其下的用户配置与 `sshlab-mcp/`。修改前先做本机备份，保留已有条目。不要把示例文件整体覆盖到现有文件上。通过 Git Bash 隐藏提示或 DSH 本机配置页面录入密码，请勿放入 TOML、聊天、命令参数、日志或项目仓库。
+
+- 新增服务器时，运行 `bash "$ssh_mcp" add lab` 登记别名和密码。若已有项目限制了可用服务器，将 `lab` 加入该项目的 `servers` 数组。可通过 `targets.<别名>` 为该服务器指定远端根、解释器或更小的权限。
+- 更新已有别名保存的本机密码时，运行 `bash "$ssh_mcp" passwd lab`。该命令不会修改服务器端密码。
+
+确认主机指纹已核对并登记到 `known_hosts` 后，再检查项目允许的服务器并测试连接。遇到主机密钥变化时暂停操作，人工确认。
 
 ```bash
-bash "$ssh_mcp" add lab
-bash "$ssh_mcp" passwd lab
 bash "$ssh_mcp" --project demo servers
 bash "$ssh_mcp" --project demo test lab
 ```
 
-`add` 新建别名，`passwd` 仅更新本机保存的密码。首次连接需要事先核对主机指纹并登记到 `known_hosts`。遇到主机密钥变化时暂停操作，人工确认。新增服务器后，还需在已有项目的 `servers` 数组中加入该别名。通过 `targets.<别名>` 单独配置其他服务器上的远端根、解释器或更小的权限。
+DSH 插件可直接用 `dsh plugin --profile web add sshlab-mcp-dsh` 安装；npm 包内置 Python 服务源码，首次加载时会自动创建 `%USERPROFILE%\.sshlab-mcp\runtime\<版本>\venv`、安装依赖并写入路径配置（需要本机 Python 3.11+ 和首次联网）。安装后也可以在 DSH 侧边栏的 **SSH 实验环境** 页面查看和添加项目、添加或编辑服务器、录入 SSH 密码、测试连接和切换默认服务器。添加服务器时可从 `~/.ssh/config` 导入主机、端口和用户名；添加项目时可通过 Windows 文件夹对话框选择本机目录。页面接口需要 DSH 登录认证，密码只发送到本机 Host 并写入 Windows 凭据管理器。推荐在 DSH 的 PTC（`run_code`）模式下使用 sshlab-mcp 工具。**MCP 日志终端默认关闭**；可在 **SSH 实验环境** 页面勾选 **MCP 日志终端** 开启，或在 bundle 配置中设置 `mcpLogTerminal: true`。开启后，当前会话第一次调用 `mcp__sshlab_mcp__*` 时 DSH 会打开侧边栏 `sshLab MCP logs` 终端，实时显示 sshlab-mcp 的 MCP 调用日志。
 
-DSH 插件可直接用 `dsh plugin --profile web add sshlab-mcp-dsh` 安装；npm 包内置 Python 服务源码，首次加载时会自动创建 `%USERPROFILE%\.sshlab-mcp\runtime\<版本>\venv`、安装依赖并写入路径配置（需要本机 Python 3.11+ 和首次联网）。安装后也可以在 DSH 侧边栏的 **SSH 实验环境** 页面用表格查看、编辑服务器与项目、添加条目、录入 SSH 密码、测试连接和切换默认服务器。添加服务器时可从 `~/.ssh/config` 导入主机、端口和用户名；添加项目时可通过 Windows 文件夹对话框选择本机目录。页面接口需要 DSH 登录认证，密码只发送到本机 Host 并写入 Windows 凭据管理器。推荐在 DSH 的 PTC（`run_code`）模式下使用 sshlab-mcp 工具。**MCP 日志终端默认关闭**；可在 **SSH 实验环境** 页面勾选 **MCP 日志终端** 开启，或在 bundle 配置中设置 `mcpLogTerminal: true`。开启后，当前会话第一次调用 `mcp__sshlab_mcp__*` 时 DSH 会打开侧边栏 `sshLab MCP logs` 终端，实时显示 sshlab-mcp 的 MCP 调用日志。
-
-其他 agent 连接 MCP 后，可以直接调用 `config_status`、`client_config`、`project_add`、`server_add` 查看和登记本机配置；MCP 不接收密码，`server_add` 后仍需在本机运行 `passwd`，再调用 `server_test` 验证。
+其他客户端接入 MCP 后可用 `config_status` 和 `client_config` 查看配置。用 `server_add` 新增别名后在本机录入密码，用 `project_add` 绑定项目，再调用 `server_test` 验证。
 
 仅在明确需要更改用户默认服务器时运行 `bash "$ssh_mcp" --project demo use lab`。连接校验通过后才会改动用户级默认值。若默认服务器不属于某个项目，该项目仅有一个可用别名时自动选用它，有多个时需明确指定。两种情况都保留用户默认值。已有任务继续绑定原目标。
 
@@ -132,6 +138,10 @@ DSH 插件可直接用 `dsh plugin --profile web add sshlab-mcp-dsh` 安装；np
 3. 暂停用 `transfer_pause`。中断后先查 `transfer_status`，再用原编号 `transfer_resume`。保留已有分块。配置或权限改变后，先确认原目标仍然匹配。
 4. 以 `complete` 和最终 SHA-256 一致为成功依据，可用 `transfer_verify` 再次复核。已有不同目标需要明确授权和新的替换预览。本机替换下载限于项目结果目录。
 
+### 一次查看多类状态
+
+`server_overview(server_id="lab", sections=["jobs","monitor","transfers"])` 一次返回训练、监控和传输的本机统计。`all_servers=true` 可按服务器汇总。省略 `sections` 还会返回工作区、实验和最近异常。该调用不会启动 SSH，适合 PTC 先查概况，再对需要核实的任务调用 `job_status`。
+
 ### 训练、监控和通知
 
 仅在明确要求时调用 `job_start`，分开传入 Python 脚本、参数、工作目录、设备和实验信息。优先找回原提交。中断或状态为 `unknown` 时先查原编号。用户明确要求另开同参任务后，才用 `allow_duplicate=true` 和新编号。
@@ -139,6 +149,8 @@ DSH 插件可直接用 `dsh plugin --profile web add sshlab-mcp-dsh` 安装；np
 `job_list(source="live")` 会检查任务目录和回执状态。Linux 上同一连接在 60 秒内可复用元数据未变的已结束任务记录。运行中和状态不明的任务仍实时读取。需要单独确认退出码时用 `job_status`。
 
 默认本机自适应监控，每 15 至 300 秒检查一次。显式指定 `interval_seconds` 时使用 15 至 86400 秒的固定间隔。结论以真实退出码和 `experiment_artifacts` 为准。任务有记录时可通过 `experiment_details` 与 `experiment_compare` 追溯。不同项目使用独立队列。后台进程在队列清空后退出，完成消息仅写入本机终端记录，无弹窗、无外部消息。
+
+服务启动时只恢复当前匹配项目的队列。配置暂不可用、数据库忙或后台进程启动失败时，会保留失败的队列。后续显式 `source="live"` 的操作或启动、恢复任务等操作可重新触发恢复，间隔从 1 秒逐步增至最多 60 秒。已恢复的队列不重复启动，待投递的完成消息也会检查。只查缓存不会因此发起 SSH。
 
 ### 常用终端命令
 
@@ -162,7 +174,7 @@ bash "$ssh_mcp" --project demo backup --all
 bash "$PWD/sshlab-mcp.sh" calls --follow
 ```
 
-在任一已登记项目根目录也可以用 `bash sshlab-mcp.sh calls -f`。查看器只读本机日志，覆盖当前用户的所有项目，无需登记目录、打开 SQLite 或连接 SSH。启动时显示最近 10 条，随后每 0.5 秒检查新增内容。文件尚未创建时会等待首条记录。按 `Ctrl+C` 退出查看器，不会中断 MCP、SSH 连接或训练。
+已在安装目录设置 `ssh_mcp` 变量时，同一窗口切换到其他目录也可以用 `bash "$ssh_mcp" calls -f`。查看器只读本机日志，覆盖当前用户的所有项目，无需登记目录、打开 SQLite 或连接 SSH。启动时显示最近 10 条，随后每 0.5 秒检查新增内容。文件尚未创建时会等待首条记录。按 `Ctrl+C` 退出查看器，不会中断 MCP、SSH 连接或训练。
 
 ```bash
 ssh_mcp="$PWD/sshlab-mcp.sh"
@@ -188,6 +200,7 @@ bash "$ssh_mcp" calls --help
 
 | 环境变量 | 默认值 | 作用 |
 |---|---|---|
+| `SSHLAB_MCP_TIMINGS` | 关闭 | 设为 `1` 时为每次工具调用向标准错误写一行分阶段计时 |
 | `SSHLAB_MCP_CALL_LOG` | `on` | 设为 `off`、`0`、`false`、`no` 或 `disable` 关闭记录，忽略大小写 |
 | `SSHLAB_MCP_CALL_LOG_PATH` | `logs/call-log.jsonl`（MCP 安装目录下） | 文件绝对路径；相对路径相对于用户配置下 `sshlab-mcp/` |
 | `SSHLAB_MCP_CALL_LOG_ARGS_MAX` | `16384` | 输入的 JSON 文本字符上限 |
@@ -196,10 +209,26 @@ bash "$ssh_mcp" calls --help
 | `SSHLAB_MCP_CALL_LOG_RETENTION_DAYS` | `30` | 超龄记录自动清理天数；`0` 只关闭按时间清理，大小上限仍生效 |
 | `SSHLAB_MCP_CALL_LOG_CLEANUP_HOURS` | `24` | 完整清理周期（小时，最小 1）；非法或非正值回退默认 |
 
-两个上限独立生效，`0` 取消对应限制，无效值使用默认值。按脱敏后完整 JSON 文本的字符数计算，UTF-8 字节数可能更大。超限字段改存文本前缀，附加 `...[truncated N chars]`，并将 `args_truncated` 或 `result_truncated` 设为 `true`。日志截断和脱敏只影响本机副本。
+输入与输出的字符上限独立生效，`0` 取消对应限制，无效值使用默认值。按脱敏后完整 JSON 文本的字符数计算，UTF-8 字节数可能更大。超限字段改存文本前缀，附加 `...[truncated N chars]`，并将 `args_truncated` 或 `result_truncated` 设为 `true`。日志截断和脱敏只影响本机副本。
 
 **请将日志作为本机敏感文件保管。** 它可能包含读取的代码、配置片段、文件差异和训练日志。写入前会遮盖疑似密码、密钥、令牌、认证头等字段，可能整体省略敏感文件或文本。自动识别无法覆盖所有自由文本。程序不会向服务器发送调用日志。请将日志保留在受保护且不参与同步的本机目录中，必要时用 `SSHLAB_MCP_CALL_LOG=off` 关闭记录。
 
-日志不再无限增长：写入时只做 O(1) 的大小判断，若追加后将超过 `SSHLAB_MCP_CALL_LOG_MAX_BYTES`（默认 30 MiB，不可调高于 30 MiB），立即按大小从最旧整行开始裁剪到约 80% 水位，保证写入完成后文件不超过上限。超过保留期（默认 30 天）的整行删除和大小确认按 `SSHLAB_MCP_CALL_LOG_CLEANUP_HOURS`（默认 24 小时）周期执行，并由 MCP 启动时调用一次；周期标记保存在同目录的 `.maintained` 文件，未到周期时写入不会扫描历史。查看器只读，不触发清理。
+日志默认最多 30 MiB。超限时按字节定位到文件尾部，保留能放入约 80% 容量的完整记录，并为本次追加预留空间。单条记录过大时先截短输入和输出，仍放不下才跳过。新记录带 `event_id`，查看器在日志被替换后会查找上次读取的位置。已被裁掉的记录无法补读，旧格式日志缺少编号时可能重显。
 
-日志写入和清理通过同目录锁文件（`.lock`）串行化，多个 MCP 进程不会同时改写或追加；拿不到锁或发生 IO 错误时静默跳过本条记录，不影响工具调用。裁剪在同一文件内原地重写并截断，不生成第二份同体积临时文件；异常中断留下的不完整行会在读取时跳过并在下次清理丢弃。单条记录本身超过上限时，会先截断 `args`/`result` 并标记 `args_truncated`/`result_truncated`，仍放不下才跳过该条。`SSHLAB_MCP_CALL_LOG_PATH` 自定义路径时，锁文件、标记文件和清理逻辑跟随该路径。仍可在所有写入进程停止后按需归档；不要把日志放进会参与同步的目录。
+服务启动及写入时检查清理周期，默认每 24 小时清理超过 30 天的记录。达到 1 MiB 的日志在后台逐行筛选，筛选期间可继续写入。提交清理结果前会核对文件并合并新增记录，遇到并发裁剪则放弃过时的清理结果。查看器不触发清理。
+
+写入与替换使用同目录的 `.lock` 协调，`.maintained` 记录上次清理时间。清理需要同目录临时空间，准备好完整文件后再替换原文件。磁盘空间不足或锁等待超时时，工具调用仍可返回。`server_diagnose` 的 `call_log` 显示当前进程的跳过条数、清理异常、次数和累计毫秒数。服务重启后计数归零。
+
+### 分阶段计时
+
+在服务进程设置 `SSHLAB_MCP_TIMINGS=1` 即可启用。每行 `sshlab_timings` 含工具名、是否成功、结构化结果的 UTF-8 字节数及下列时间，不含路径、参数和结果正文。标准输出继续专用于 MCP。
+
+| 字段 | 计时范围 |
+|---|---|
+| `queue_ms` | 本机线程池排队 |
+| `config_ms`、`database_ms` | 项目及服务器配置处理、数据库连接与读写代码段 |
+| `ssh_connect_ms`、`remote_ms` | 建立 SSH 和初始化远端工作进程、远端请求及响应 |
+| `serialize_ms`、`calllog_ms` | 组装响应和计算字节数、记录调用 |
+| `total_ms` | 从进入线程池队列到完成本机日志处理，含未单独计时的业务逻辑 |
+
+计时不包括客户端、模型推理或 MCP 消息往返。启用后会额外编码结果以测量大小，失败时字节数可能为空。默认关闭。

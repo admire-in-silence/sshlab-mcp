@@ -3,298 +3,56 @@
 import base64
 import collections
 import json
-import re
+import math
 import time
 import uuid
 from pathlib import PurePosixPath
 
-import projects
 import remote_files
 import schema
+from change_journal import (
+    alerts,
+    change_filter,
+    changes,
+    notify_change,
+    watermark,
+)
 from structure import differences, encode, parse, sha
+from workspaces import (
+    configure,
+    ensure,
+    inside,
+    listing,
+    matching,
+    path,
+    settings,
+    workspace,
+)
 
-LIMITS = {
-    "max_files": 5000,
-    "max_scan_duration": 25,
-    "max_directory_entries": 10000,
-    "max_response_size": 512 * 1024,
-    "max_hash_size": 2097152,
-    "max_concurrent_scans": 1,
-    "max_depth": 32,
-}
-MAX = {
-    "max_files": 100000,
-    "max_scan_duration": 120,
-    "max_directory_entries": 100000,
-    "max_response_size": 2097152,
-    "max_hash_size": 2097152,
-    "max_concurrent_scans": 4,
-    "max_depth": 64,
-}
-
-
-def path(value):
-    p = PurePosixPath(value)
-    if (
-        not value
-        or (value == ".." or ".." in p.parts)
-        or p.is_absolute()
-        or p.as_posix() != value
-        or any(part.startswith(".") for part in p.parts)
-        or any(ord(c) < 32 or c in ":\\" for c in value)
-    ):
-        raise ValueError("Expected a normalized workspace-relative path")
-    return value
-
-
-def inside(name, root):
-    return root == "." or name == root or name.startswith(root + "/")
-
-
-def settings(rules, policy):
-    opts = dict(
-        LIMITS, include=[], exclude=[], single=False, hash_small=policy == "code"
-    )
-    if not isinstance(rules, dict) or rules.keys() - opts.keys():
-        raise ValueError("Unknown index rule")
-    opts.update(rules)
-    for k, cap in MAX.items():
-        if (
-            type(opts[k]) is not int
-            or not (0 if k in ("max_hash_size", "max_depth") else 1) <= opts[k] <= cap
-        ):
-            raise ValueError("Invalid index limit " + k)
-    if opts["max_response_size"] < 1024:
-        raise ValueError("Response budget below 1024 bytes")
-    for k in ("include", "exclude"):
-        if not isinstance(opts[k], list) or any(
-            not isinstance(s, str) or not s or len(s) > 256 for s in opts[k]
-        ):
-            raise ValueError("Expected glob list")
-    if not all(type(opts[k]) is bool for k in ("hash_small", "single")):
-        raise ValueError("Expected boolean option")
-    return opts
-
-
-def ensure(db):
-    """Reconcile project scopes without resetting user settings or activity history."""
-    project = projects.current()
-    if db.profile and db.profile.project != project:
-        raise projects.ProjectError("索引与项目绑定不符。")
-    defaults = project.defaults
-    rules = project.remote_rules()
-    filters = sha(
-        encode(
-            [
-                rules[k]
-                for k in (
-                    "index_extensions",
-                    "protected",
-                    "datasets",
-                    "uploads",
-                    "outputs",
-                    "special",
-                )
-            ]
-        ).encode()
-    )
-    desired = encode(
-        {
-            "roots": {k: v[:2] for k, v in sorted(defaults.items())},
-            "filters": filters,
-        }
-    )
-
-    def marker(c):
-        row = c.execute("SELECT value FROM settings WHERE key='defaults'").fetchone()
-        return row[0] if row else None
-
-    with db.db() as c:
-        if marker(c) == desired:
-            return
-    with db.write() as c:
-        previous = marker(c)
-        if previous == desired:
-            return
-        projects.verify(project)
-        # V2.1 stored the constant "1". Preserve valid snapshots on first use.
-        previous_filters = (
-            json.loads(previous).get("filters")
-            if previous not in (None, "1")
-            else filters
-        )
-        rows = {r["workspace_id"]: r for r in c.execute("SELECT * FROM workspaces")}
-        for name, old in rows.items():
-            if old["policy"] == "custom":
-                if name in defaults:
-                    raise ValueError(
-                        "Project group conflicts with custom workspace: " + name
-                    )
-                continue
-            if name in defaults:
-                root, kind, _ = defaults[name]
-                if (old["root"], old["policy"]) == (root, kind) and (
-                    kind != "code" or previous_filters == filters
-                ):
-                    continue
-            elif old["policy"].startswith("retired:"):
-                continue
-            else:
-                # Retain the row for historical file_changes references.
-                root, kind = old["root"], "retired:" + old["policy"]
-            c.execute("DELETE FROM file_index WHERE workspace_id=?", (name,))
-            c.execute("DELETE FROM scan_state WHERE workspace_id=?", (name,))
-            c.execute(
-                """UPDATE workspaces SET root=?,policy=?,verified=NULL,
-                         revision=revision+1,snapshot_version=snapshot_version+1 WHERE workspace_id=?""",
-                (root, kind, name),
-            )
-        for name, (root, kind, opts) in defaults.items():
-            if name not in rows:
-                c.execute(
-                    "INSERT INTO workspaces(workspace_id,root,policy,enabled,notify,rules) VALUES (?,?,?,1,1,?)",
-                    (name, root, kind, encode(settings(opts, kind))),
-                )
-        c.execute("INSERT OR REPLACE INTO settings VALUES('defaults',?)", (desired,))
-
-
-def listing(db, *, counts=True, key=None):
-    ensure(db)
-    entries = (
-        "(SELECT count(*) FROM file_index f WHERE f.workspace_id=w.workspace_id) AS entries,"
-        if counts
-        else ""
-    )
-    target = " AND w.workspace_id=?" if key is not None else ""
-    with db.db() as c:
-        rows = c.execute(
-            f"""SELECT w.*,{entries}
-               (SELECT scan_status FROM scan_state s WHERE s.workspace_id=w.workspace_id ORDER BY started_at DESC LIMIT 1) AS last_scan,
-               (SELECT cursor FROM scan_state s WHERE s.workspace_id=w.workspace_id AND s.snapshot_version=w.snapshot_version AND s.revision=w.revision AND s.scan_status!='complete' ORDER BY started_at DESC LIMIT 1) AS resume_cursor,
-               (SELECT CASE WHEN json_extract(s.progress,'$.depth')=json_extract(w.rules,'$.max_depth') THEN s.scan_scope END FROM scan_state s WHERE s.workspace_id=w.workspace_id AND s.snapshot_version=w.snapshot_version AND s.revision=w.revision AND s.scan_status!='complete' ORDER BY started_at DESC LIMIT 1) AS resume_scope
-               FROM workspaces w WHERE w.policy NOT LIKE 'retired:%'{target} ORDER BY workspace_id""",
-            (key,) if key is not None else (),
-        ).fetchall()
-    return [
-        dict(
-            r,
-            rules=json.loads(r["rules"]),
-            stale=r["verified"] is None
-            or time.time() - r["verified"] > 60
-            or r["last_scan"] != "complete",
-            complete=r["verified"] is not None and r["last_scan"] == "complete",
-        )
-        for r in rows
-    ]
-
-
-def workspace(db, key, enabled=True, *, counts=True):
-    w = next(iter(listing(db, key=key, counts=counts)), None) if key else None
-    if not w or (enabled and not w["enabled"]):
-        raise ValueError("Unknown or inactive workspace")
-    return w
-
-
-def configure(db, key, root="", rules=None, enabled=None, notify=None, reset=False):
-    if not re.fullmatch(r"[\w-]{1,64}", key):
-        raise ValueError("Invalid workspace identifier")
-    old = next((w for w in listing(db) if w["workspace_id"] == key), {})
-    if enabled is None:
-        enabled = bool(old.get("enabled", True))
-    if notify is None:
-        notify = bool(old.get("notify", True))
-    if root:
-        path(root)
-    if (
-        key in projects.current().defaults
-        and root
-        and root != projects.current().defaults[key][0]
-    ):
-        raise ValueError("Use a distinct name for custom roots")
-    root = path(root or old.get("root", ""))
-    kind = old.get("policy", "custom")
-    if (
-        root == "."
-        and kind != "code"
-        and not (rules or {}).get("max_depth", old.get("rules", {}).get("max_depth", 0))
-        == 1
-    ):
-        raise ValueError("Use a named subdirectory for recursive indexing")
-    opts = settings({**old.get("rules", {}), **(rules or {})}, kind)
-    if kind == "top" and opts["max_depth"] > 1:
-        raise ValueError("Use a separate dataset subset")
-    if (
-        kind == "custom"
-        and any(inside(root, r) for r in projects.current().sources)
-        and not old
-        and "hash_small" not in (rules or {})
-    ):
-        opts["hash_small"] = True
-    with db.write() as c:
-        current = c.execute(
-            "SELECT revision FROM workspaces WHERE workspace_id=?", (key,)
-        ).fetchone()
-        if (current[0] if current else None) != old.get("revision"):
-            raise ValueError("Configuration changed. Retry.")
-        c.execute(
-            """INSERT INTO workspaces(workspace_id,root,policy,enabled,notify,rules)
-         VALUES(?,?,?,?,?,?) ON CONFLICT(workspace_id) DO UPDATE SET root=excluded.root,enabled=excluded.enabled,
-         notify=excluded.notify,rules=excluded.rules,revision=revision+1""",
-            (key, root, kind, enabled, notify, encode(opts)),
-        )
-        if (
-            reset
-            or root != old.get("root")
-            or any(
-                old.get("rules", {}).get(k) != opts[k]
-                for k in ("max_depth", "include", "exclude", "single")
-            )
-        ):
-            c.execute("DELETE FROM file_index WHERE workspace_id=?", (key,))
-            c.execute(
-                "UPDATE workspaces SET verified=NULL,snapshot_version=snapshot_version+1 WHERE workspace_id=?",
-                (key,),
-            )
-        c.execute(
-            "DELETE FROM scan_state WHERE workspace_id=? AND scan_status!='complete'",
-            (key,),
-        )
-    db.operation("workspace_configure", key, "enabled" if enabled else "disabled")
-    return workspace(db, key, False)
-
-
-def matching(db, name, *, counts=True):
-    return sorted(
-        (
-            w
-            for w in listing(db, counts=counts)
-            if w["enabled"] and inside(name, w["root"])
-        ),
-        key=lambda w: -len(w["root"]),
-    )
-
-
-def notify_change(c, w, kind, name, scan, origin="", previous=None, summary=None):
-    notify = (
-        w["notify"]
-        and not name.endswith((".log", ".part", ".tmp"))
-        and origin not in ("sync", "transfer", "self")
-    )
-    c.execute(
-        """INSERT INTO file_changes(workspace_id,kind,path,previous_path,created,scan_id,origin,notify,summary)
-      VALUES(?,?,?,?,?,?,?,?,?)""",
-        (
-            w["workspace_id"],
-            kind,
-            name,
-            previous,
-            time.time(),
-            scan,
-            origin,
-            notify,
-            encode(summary) if summary else None,
-        ),
-    )
+__all__ = [
+    "COLUMNS",
+    "alerts",
+    "change_filter",
+    "changes",
+    "configure",
+    "ensure",
+    "ingest",
+    "inside",
+    "inspect_many",
+    "last_full_scan",
+    "listing",
+    "matching",
+    "notify_change",
+    "path",
+    "point",
+    "points",
+    "refresh",
+    "scope_filter",
+    "scoped_rows",
+    "settings",
+    "watermark",
+    "workspace",
+]
 
 
 def signature(row):
@@ -302,6 +60,11 @@ def signature(row):
         row[k]
         for k in ("file_type", "size", "mtime_ns", "ctime_ns", "device_id", "inode")
     ]
+
+
+def observation_time(w):
+    # A partial scan or point read must never sort before the last full scan.
+    return max(time.time(), w["verified"] or 0)
 
 
 def store(c, db, w, item, scan, old=None, origin="", baseline=False):
@@ -312,7 +75,7 @@ def store(c, db, w, item, scan, old=None, origin="", baseline=False):
     new_struct = item.get("structure")
     if new_struct is None and old and (not changed or (h and h == old["content_hash"])):
         new_struct = json.loads(old["structure"] or "{}")
-    now = time.time()
+    now = observation_time(w)
     if not baseline:
         if not old:
             notify_change(c, w, "ADDED", name, scan, origin)
@@ -428,7 +191,7 @@ def points(db, items, origin="", managed=False):
                 scan_id, completed = markers[key]
                 if not completed or (old["last_seen_at"] or 0) >= completed:
                     scan_id = old["last_seen_scan_id"]
-                now = time.time()
+                now = observation_time(w)
                 c.execute(
                     """UPDATE file_index SET last_seen_at=?,last_seen_scan_id=?,
                        last_verified_at=CASE WHEN ? THEN ? ELSE last_verified_at END WHERE id=?""",
@@ -589,14 +352,15 @@ def commit(db, w, scan, root, old, scope_depth, origin, owner, staged):
                 "DELETE FROM file_index WHERE workspace_id=? AND relative_path=?",
                 (key, n),
             )
+        latest = current["verified"] or 0
         for name, item in data.items():
             if unchanged(old, name, item):
-                # Equal clock ticks cannot order the previous observation
-                # against the shared marker. Stamp only ambiguous rows directly.
-                if not shared or (old[name]["last_seen_at"] or 0) >= owner:
+                if shared:
+                    latest = max(latest, old[name]["last_seen_at"] or 0)
+                else:
                     c.execute(
                         "UPDATE file_index SET last_seen_scan_id=?,last_seen_at=? WHERE id=?",
-                        (scan, time.time(), old[name]["id"]),
+                        (scan, observation_time(w), old[name]["id"]),
                     )
                 continue
             if not baseline and name in renamed:
@@ -604,8 +368,11 @@ def commit(db, w, scan, root, old, scope_depth, origin, owner, staged):
             store(
                 c, db, w, item, scan, old.get(name), origin, baseline or name in renamed
             )
-        now = time.time()
+        now = observation_time(w)
         if shared:
+            # Order full publications after all covered rows, even on coarse clocks.
+            # This also covers point reads committed while the scan was in flight.
+            now = math.nextafter(max(latest, now), math.inf)
             c.execute(
                 "INSERT OR REPLACE INTO settings VALUES(?,?)",
                 ("full_scan:" + key, encode([scan, now])),
@@ -975,69 +742,3 @@ def managed_paths(db, w, root, old):
         return remote_files.allowed(path(name), False, w["policy"], rules)
 
     return sorted(n for n in names if selected(n))
-
-
-def change_filter(key, after, since):
-    condition = " FROM file_changes WHERE seq>? AND created>=?"
-    args = [after, since]
-    if key:
-        condition += " AND workspace_id=?"
-        args.append(key)
-    return condition, args
-
-
-def changes(db, key="", after=0, since=0, *, limit=-1):
-    condition, args = change_filter(key, after, since)
-    with db.db() as c:
-        return [
-            dict(r)
-            for r in c.execute(
-                "SELECT *" + condition + " ORDER BY seq DESC LIMIT ?",
-                [*args, limit],
-            )
-        ]
-
-
-def watermark(db):
-    with db.db() as c:
-        return c.execute("SELECT coalesce(max(seq),0) FROM file_changes").fetchone()[0]
-
-
-def alerts(db, session, through=None, reported=()):
-    if through is None:
-        through = watermark(db)
-    if not through:
-        return None
-    with db.db() as c:
-        seen = c.execute(
-            "SELECT through FROM notification_state WHERE session=?", (session,)
-        ).fetchone()
-    if seen and seen[0] >= through:
-        return None
-    # A concurrent call may have delivered the same change since our read.
-    with db.write() as c:
-        row = c.execute(
-            "SELECT through FROM notification_state WHERE session=?", (session,)
-        ).fetchone()
-        last = row[0] if row else 0
-        end = through
-        if end <= last:
-            return None
-        rows = c.execute(
-            """SELECT kind,path,seq FROM file_changes WHERE seq>? AND seq<=? AND notify=1 ORDER BY
-            CASE WHEN kind='DELETED' THEN 0 WHEN path LIKE '%.yml' OR path LIKE '%.yaml' OR path LIKE '%.pth' OR path LIKE '%.json' THEN 1 ELSE 2 END,seq DESC""",
-            (last, end),
-        ).fetchall()
-        shown = set(reported)
-        rows = [r for r in rows if r[2] not in shown]
-        c.execute(
-            "INSERT OR REPLACE INTO notification_state VALUES(?,?,?)",
-            (session, end, time.time()),
-        )
-    if not rows:
-        return None
-    return {
-        "through": end,
-        "counts": dict(collections.Counter(r[0] for r in rows)),
-        "paths": [r[1][:70] for r in rows[:3]],
-    }

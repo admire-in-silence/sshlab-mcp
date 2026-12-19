@@ -1,12 +1,14 @@
 # 在其他 MCP 客户端中使用
 
-[返回 README](../README.md)
+[返回 README](../README.md) · [配置流程](CONFIGURATION.md)
 
-sshlab-mcp 通过 `src/launch.py` 提供标准 stdio MCP 服务，所有客户端登记同一个入口即可，不需要为 DSH、Codex 或 Claude Code 维护不同实现。工具名统一为 `mcp__<serverName>__<工具名>`；建议各客户端都把 server 名称设为 `sshlab_mcp`，这样工具名一致为 `mcp__sshlab_mcp__*`。
+sshlab-mcp 通过 `src/launch.py` 提供标准 stdio MCP 服务。建议各客户端都用 `sshlab_mcp` 作为服务名。客户端展示的工具前缀可能不同，文档使用 `project_list` 等原始工具名。
 
-先按 [README](../README.md) 完成 Python 3.11 虚拟环境安装、SSH 服务器与项目登记，再配置客户端。下面的 `<repo>` 指 sshlab-mcp 的本机安装目录，Windows 下使用正斜杠绝对路径。
+源码方式先按 [README](../README.md#安装) 准备 Python 3.11 环境并运行 `scripts/verify.py --direct`，再按所用客户端接入。`scripts/register.py --install` 用于自动登记 Codex 的用户配置。使用 DSH 的 npm 插件可直接跳至 [DSH 插件说明](../dsh/sshlab-mcp/README.md)。接入成功后按[配置流程](CONFIGURATION.md)登记服务器和业务项目。
 
 ## 通用 stdio 配置
+
+将两处 `<repo>` 换成安装目录的绝对路径，Windows 下使用正斜杠。若已有 `mcpServers`，仅合并其中的 `sshlab_mcp` 条目，保留其他服务。此配置含本机路径，建议放在用户目录。
 
 ```json
 {
@@ -33,10 +35,10 @@ sshlab-mcp 通过 `src/launch.py` 提供标准 stdio MCP 服务，所有客户�
 
 - `config_status`：查看配置路径、已登记服务器（仅别名、权限、凭据状态）、项目摘要和 `~/.sshlab-mcp/dsh.json` 状态。
 - `client_config`：返回当前 `python`、`src/launch.py` 参数、`mcpServers` JSON 和 Codex TOML 片段，方便其他 agent 接入。
-- `project_add`：登记本机项目到 `projects.toml`。
-- `server_add`：登记服务器别名、主机、端口、用户名和权限到 `servers.toml`；不接收密码，返回中会提示用户在本机终端运行 `bash sshlab-mcp.sh passwd <别名>`。
+- 用 `server_add` 登记服务器别名、主机、端口、用户名和权限到 `servers.toml`。密码由用户在安装目录运行 `bash sshlab-mcp.sh passwd <别名>` 录入，或在 DSH 本机页面设置。
+- 用 `project_add` 将项目登记到 `projects.toml`，`servers` 必须引用已登记的别名。
 
-SSH 密码不会通过 MCP 对话传递；登记后用 `server_test` 验证连接。
+在本机核对并登记 SSH 主机密钥后，用 `server_test(project_id="demo", server_id="lab")` 验证指定项目。
 
 ## Codex
 
@@ -45,6 +47,19 @@ SSH 密码不会通过 MCP 对话传递；登记后用 `server_test` 验证连�
 ```bash
 .venv/Scripts/python.exe -IB -X utf8 scripts/register.py --install
 ```
+
+脚本设置 30 秒启动超时和 180 秒工具超时。再次运行时会保留同名但内容不同的配置并提示核对。省略 `--install` 时仅检查登记是否与脚本生成的配置一致。
+
+在业务项目里新开会话后，可让 Codex 列出已读取的项目规则。如果同一目录存在非空的 `AGENTS.override.md`，Codex 会优先读取它。项目约束需合并到实际生效的文件。技能列表里可通过 `$sshlab-mcp` 指定使用模板。详见[项目规则查找顺序](https://developers.openai.com/codex/guides/agents-md/)和[技能目录](https://developers.openai.com/codex/skills/)。
+
+## Antigravity
+
+1. 打开用户级 `~/.gemini/config/mcp_config.json`。在独立 IDE 中也可从 **MCP Servers → Manage MCP Servers → View raw config** 打开。
+2. 合并上面的[通用 stdio 配置](#通用-stdio-配置)，确认 `command` 指向本机 Python，`args` 的最后一项指向本机 `src/launch.py`。远端 Python 在登记项目时填写。
+3. 保存并重新加载 MCP 服务，在业务项目中调用 `project_list`。已在其他客户端登记过的项目可以直接复用。若列表不同，先核对各客户端启动服务时的 `CODEX_HOME`。
+4. 按[项目规则和技能](CONFIGURATION.md#配置项目规则和技能)放置 `AGENTS.md` 和 `SKILL.md`。在 Antigravity CLI 中可用 `/skills reload` 刷新技能列表，在独立 IDE 中从 **Customizations** 检查技能。
+
+客户端菜单或目录布局有变化时，可查阅 Google 的 [MCP 设置](https://antigravity.google/docs/mcp/)、[项目规则](https://antigravity.google/docs/rules/)和[技能目录](https://antigravity.google/docs/skills/)。
 
 ## DeepSeek Harness（DSH）
 
@@ -62,7 +77,7 @@ npm 包内置 Python 服务源码和锁定版本的依赖清单，但不含已�
 
 省略 `--install` 时只生成 `.runtime/dsh-sshlab-mcp/` 并打印 `dsh plugin --profile <profile> add <目录>` 命令；也可以在 DSH 的 **Plugins → Add plugin** 中选择该目录。需要自定义解释器时传 `--python <路径>`。连接包默认 `toolLoading: on-demand`，48 个工具不会全部进入每次请求，模型通过 `mcp__sshlab_mcp__load_tools` 按需加载；想始终显示全部工具可把生成的 `cordis.patch.yml` 中该行改为 `eager`。
 
-移动仓库或重建 `.venv` 后需要重新运行脚本。使用 npm 安装时无需运行 `register_dsh.py`；如果设置了 `SSHLAB_MCP_PYTHON` / `SSHLAB_MCP_ENTRY`，它们优先于自动解析结果，用于指定外部 sshlab-mcp 服务。DSH 内置运行时会在首次加载时自动初始化，路径配置写入 `~/.sshlab-mcp/dsh.json`，不写入 `.codex`。安装后打开侧边栏 **SSH 实验环境**，可在表格页面中添加/编辑服务器和项目、从 `~/.ssh/config` 导入主机、用 Windows 文件夹对话框选择目录、录入 SSH 密码、测试连接和切换默认服务器；浏览器请求经 DSH 登录认证访问本机接口，密码只写入 Windows 凭据管理器。
+移动仓库或重建 `.venv` 后需要重新运行脚本。使用 npm 安装时无需运行 `register_dsh.py`；如果设置了 `SSHLAB_MCP_PYTHON` / `SSHLAB_MCP_ENTRY`，它们优先于自动解析结果，用于指定外部 sshlab-mcp 服务。DSH 内置运行时会在首次加载时自动初始化，路径配置写入 `~/.sshlab-mcp/dsh.json`，不写入 `.codex`。安装后打开侧边栏 **SSH 实验环境**，可在表格页面中添加或编辑服务器、登记项目、从 `~/.ssh/config` 导入主机、用 Windows 文件夹对话框选择目录、录入 SSH 密码、测试连接和切换默认服务器；浏览器请求经 DSH 登录认证访问本机接口，密码只写入 Windows 凭据管理器。
 
 ## Claude Code
 

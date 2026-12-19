@@ -4,6 +4,45 @@
 
 [使用说明](GUIDE.md) · [升级记录与回滚](UPGRADE.md) · [接口手册](API.md)
 
+## 2026 年 12 月 19 日分页、队列和 DSH 验证
+
+本轮在 Windows、Git Bash、Python 3.11.9、Node.js 24.15.0 和 npm 12.0.2 上运行。使用临时项目、临时用户配置和模拟任务，未连接真实 SSH、启动训练或向 npm 发布。下方较早日期的验收记录描述各自当时的版本。
+
+### 本机查询
+
+[history_cost.py](../scripts/history_cost.py) 在同一临时 SQLite 库写入 10,000 条传输历史，紧凑模式每页 5 条。对照逻辑与旧查询一致，先取全部历史并逐条转换，再生成分页结果。新逻辑按修订号校验并直接读取指定页。每个请求独立打开数据库，分别预热一次，再交替计时 9 次取中位数。脚本逐次核对两种方法的任务内容及总数。此处计时不含 MCP 消息往返或 SSH。
+
+| 传输历史 | 全量读取后分页 | 数据库分页 | 耗时降低 |
+|---|---:|---:|---:|
+| 第 1 页 | 186.21 ms | 20.03 ms | 89.2% |
+| 第 2 页 | 194.48 ms | 19.90 ms | 89.8% |
+
+[refresh_cost.py](../scripts/refresh_cost.py) 模拟核对 10,000 条文件记录，关闭小文件哈希。首次刷新 428.91 ms，SQLite 变动 30,014 行。重复 3 次无变化的完整刷新，中位数 141.23 ms，每次只变动 4 行。统计值来自 `total_changes`，包括暂存数据，不能据此推算物理磁盘写入次数。另有固定时钟测试，核对同一时刻多次扫描和单文件读取的先后顺序。
+
+[latency.py](../scripts/latency.py) 启动独立的 stdio 进程，使用空状态库。一次冷启动到发现 48 个工具用时 2,376.41 ms，首次缓存查询返回时累计 2,526.77 ms。以下各项先预热 3 次，再测量 30 次，包含客户端与服务之间的往返。不同负载下结果会有波动。
+
+| 缓存查询 | 中位数 | 第 95 百分位 |
+|---|---:|---:|
+| `workspace_status` | 37.59 ms | 46.01 ms |
+| `job_list` | 36.29 ms | 43.68 ms |
+| `transfer_status` | 36.45 ms | 47.77 ms |
+| `server_overview` 汇总训练、传输和监控 | 38.05 ms | 50.32 ms |
+
+### 回归与安装
+
+- Python 回归 323 项通过，用时 168.15 秒。覆盖直接启动和 Node 代理的项目匹配、相对目录登记、部分队列失败重试、待投递消息、翻页失效、日志并发裁剪与计时。Ruff 检查和格式校验通过，共 75 个 Python 文件。
+- 运行环境锁定 35 个依赖，开发环境锁定 47 个依赖。两个独立环境均通过依赖检查。运行环境完成 stdio 初始化、48 个工具发现和未绑定目录检查。
+- Git Bash 启动器 7 组检查通过。Node 测试覆盖安装锁、等待超时预算、安装失败重试、重启复用和模拟页面轮询。实际 npm 包包含 41 个 Python 模块及运行锁定清单。
+- 在临时用户目录中解包 `sshlab-mcp-dsh-0.2.6.tgz`，从本地准备好的 35 个 wheel 安装。两个 Node 进程并发首次启动，均成功指向同一个已验证环境。复用环境后通过 Node 代理完成 MCP 初始化、48 个工具发现和 `project_list` 调用。另验证 DSH 配置模板在首次安装、已就绪和环境变量覆盖三种情况下的启动参数。没有运行实际 DSH 桌面客户端或云端 GitHub Actions。
+
+复核前按[升级与回滚](UPGRADE.md)安装开发依赖并执行测试。在 Git Bash 中可复测性能。
+
+```bash
+.venv/Scripts/python.exe -IBu -X utf8 scripts/history_cost.py --rows 10000 --samples 9
+.venv/Scripts/python.exe -IBu -X utf8 scripts/refresh_cost.py --samples 3
+.venv/Scripts/python.exe -IBu -X utf8 scripts/latency.py --samples 30
+```
+
 ## 2026 年 12 月 18 日第三轮性能复测
 
 本轮以第二轮安装版为对照。同一台 Windows 主机、Python 3.11.9 和同一份 [refresh_cost.py](../scripts/refresh_cost.py) 分别运行两版。每项先记录第一次，再运行 5 次取中位数。以下为修正同一时间刻度下扫描编号及目录名称预算后的复测。使用临时目录、模拟任务和临时 SQLite，没有连接真实 SSH 或启动训练。

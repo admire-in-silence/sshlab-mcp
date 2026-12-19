@@ -19,6 +19,7 @@ REQUIRED = (
     "index.js",
     "client.js",
     "bootstrap.mjs",
+    "setup-lock.mjs",
     "cordis.patch.yml",
     "locale/en.json",
     "locale/zh.json",

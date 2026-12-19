@@ -27,7 +27,7 @@ uv pip check --python .venv/Scripts/python.exe
 .venv/Scripts/python.exe -IB -X utf8 scripts/register.py
 ```
 
-完全离线安装需事先准备好 Python 和依赖缓存，可在 uv 命令中使用 `--offline`。[锁定清单](../requirements/requirements-lock.txt) 包含测试和性能复核工具。仅运行时依赖见 [requirements.txt](../requirements/requirements.txt)。
+完全离线安装需事先准备好 Python 和依赖缓存，可在 uv 命令中使用 `--offline`。[运行锁定清单](../requirements/requirements-lock.txt) 仅包含运行服务及其依赖所需的软件包。测试和性能复核使用包含运行依赖的[开发锁定清单](../requirements/requirements-dev-lock.txt)。更新时保留已有的日志和设置。状态库仍为版本 21，第一次访问会补齐索引、触发器，旧的分页游标需要重新查询。
 
 `scripts/register.py` 不带参数只检查。带 `--install` 时备份已有用户配置并追加注册，保留其他工具和设置。相同配置不会重复写入；遇到不同的同名配置会停止并保留原文件。
 
@@ -64,13 +64,16 @@ cd <安装目录>
 .venv/Scripts/python.exe -IB -X utf8 scripts/verify.py --cwd "$PWD" --server lab --live
 ```
 
-完整测试与检查：
+在 Windows、Git Bash、Python 3.11 和 Node.js 24 环境中运行完整检查。
 
 ```bash
+uv pip install --python .venv/Scripts/python.exe -r requirements/requirements-dev-lock.txt
 .venv/Scripts/python.exe -B -m ruff check src scripts tests
 .venv/Scripts/python.exe -B -m ruff format --check src scripts tests
 .venv/Scripts/python.exe -B -m pytest -q --tb=short
 bash tests/test_launcher.sh
+node --test tests/test_dsh.mjs
+bash tests/test_package.sh
 ```
 
 ## 配置变化和恢复

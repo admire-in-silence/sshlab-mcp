@@ -1,0 +1,60 @@
+name: Check sshlab-mcp
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Isolate local configuration and logs
+        run: |
+          mkdir -p .cache/ci/codex .cache/ci/tmp
+          echo "CODEX_HOME=$(cygpath -am .cache/ci/codex)" >> "$GITHUB_ENV"
+          echo "SSHLAB_MCP_CALL_LOG_PATH=$(cygpath -am .cache/ci/calls.jsonl)" >> "$GITHUB_ENV"
+          echo "TEMP=$(cygpath -am .cache/ci/tmp)" >> "$GITHUB_ENV"
+          echo "TMP=$(cygpath -am .cache/ci/tmp)" >> "$GITHUB_ENV"
+      - name: Verify the production dependencies and stdio discovery
+        run: |
+          python -m venv .venv
+          py=.venv/Scripts/python.exe
+          "$py" -m pip install -r requirements/requirements-lock.txt
+          "$py" -m pip check
+          "$py" -IB -X utf8 src/runtime_check.py
+          "$py" -IB -X utf8 scripts/verify.py --direct
+      - name: Install development dependencies and lint
+        run: |
+          py=.venv/Scripts/python.exe
+          "$py" -m pip install -r requirements/requirements-dev-lock.txt
+          "$py" -m pip check
+          "$py" -m ruff check src scripts tests
+          "$py" -m ruff format --check src scripts tests
+      - name: Run offline Python regression tests
+        run: .venv/Scripts/python.exe -B -X utf8 -m pytest -q --tb=short
+      - name: Check the Git Bash launcher
+        run: bash tests/test_launcher.sh
+      - name: Test DSH installation and the npm archive
+        run: |
+          node --test tests/test_dsh.mjs
+          bash tests/test_package.sh

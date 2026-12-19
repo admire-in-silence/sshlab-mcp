@@ -17,4 +17,6 @@ logs/
 *.ppk
 call-log.jsonl
 *.tgz
+# sshlab-mcp 断点续传临时分块
+.sshlab-mcp-*.part
 dsh/sshlab-mcp/runtime/

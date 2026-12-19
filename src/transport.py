@@ -13,6 +13,7 @@ from pathlib import Path
 
 import profiles
 import projects
+import timings
 
 SOURCE = Path(__file__).with_name("worker.py")
 BULK = SOURCE.with_name("bulk.py")
@@ -235,6 +236,7 @@ class Workspace:
                 return bytes(buf[start + len(self.tag) : end]).strip()
         raise ValueError("excess output")
 
+    @timings.stage("ssh_connect_ms")
     def start(self):
         self.close()
         self.client = connect(self.profile)
@@ -328,6 +330,7 @@ class Workspace:
                     raise profiles.ProfileError("服务器权限已变更，请重新发起请求。")
                 return self._request(op, params)
 
+    @timings.stage("remote_ms")
     def _request(self, op, params):
         try:
             if (

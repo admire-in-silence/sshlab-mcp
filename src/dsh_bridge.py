@@ -45,7 +45,9 @@ def dispatch(action, request):
     if action == "project_add":
         return configuration.add_project(
             request.get("new_project_id", ""),
-            request.get("local_root", ""),
+            configuration.project_directory(
+                request.get("local_root", ""), require_absolute=True
+            ).as_posix(),
             request.get("remote_root", ""),
             request.get("python", ""),
             request.get("servers", []),

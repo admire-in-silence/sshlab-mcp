@@ -4,9 +4,9 @@ import json
 
 import pytest
 
+import calllog
 import profiles
 import projects
-import calllog
 
 
 @pytest.fixture(autouse=True)

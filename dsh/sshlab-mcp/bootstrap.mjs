@@ -4,17 +4,15 @@
  * Python sources and writes ~/.sshlab-mcp/dsh.json. It then acts as a stdio
  * proxy so DSH can start the MCP server without any external repository.
  */
+import { trySetupLock } from './setup-lock.mjs'
 import { spawn } from 'node:child_process'
 import {
-  closeSync,
   cpSync,
   existsSync,
   mkdirSync,
-  openSync,
   readFileSync,
   renameSync,
   rmSync,
-  unlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
@@ -37,7 +35,21 @@ const HOME = homedir()
 const POINTER = path.join(HOME, '.sshlab-mcp', 'dsh.json')
 const RUNTIME_ROOT = path.join(HOME, '.sshlab-mcp', 'runtime')
 const SETUP_TIMEOUT = 900000
-const PIP_TIMEOUT = 900000
+let status = { stage: 'starting' }
+
+export function runtimeStatus() {
+  return { ...status }
+}
+
+function progress(stage, failedAt) {
+  status = failedAt ? { stage, failedAt } : { stage }
+}
+
+function remaining(deadline, cap = SETUP_TIMEOUT) {
+  const ms = Math.ceil(deadline - performance.now())
+  if (ms <= 0) throw new Error('准备 sshlab-mcp 运行时超过 15 分钟，请检查网络后重试。')
+  return Math.min(ms, cap)
+}
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -67,9 +79,10 @@ function run(command, args, options = {}) {
       clearTimeout(timer)
       resolve(result)
     }
+    let timedOut = false
     const timer = setTimeout(() => {
-      try { child.kill() } catch {}
-      finish({ code: -1, stdout, stderr: stderr + '\nTimed out' })
+      timedOut = true
+      try { child.kill('SIGKILL') } catch {}
     }, timeoutMs)
     child.stdout.setEncoding('utf8')
     child.stderr.setEncoding('utf8')
@@ -83,7 +96,9 @@ function run(command, args, options = {}) {
       finish({ code: -1, stdout, stderr: String(error && error.message) })
     })
     child.on('close', (code) => {
-      finish({ code: code === null ? -1 : code, stdout, stderr })
+      finish(timedOut
+        ? { code: -1, stdout, stderr: '操作超时，请稍后重试。' }
+        : { code: code === null ? -1 : code, stdout, stderr })
     })
   })
 }
@@ -113,6 +128,8 @@ function readPointer() {
 }
 
 function writePointer(python, entry) {
+  const saved = readPointer()
+  if (saved?.version === VERSION && saved.bundled && saved.python === python && saved.entry === entry) return
   mkdirSync(path.dirname(POINTER), { recursive: true })
   const temporary = path.join(
     path.dirname(POINTER),
@@ -181,7 +198,7 @@ function dshRuntimePythons() {
   return candidates
 }
 
-export async function findSystemPython() {
+export async function findSystemPython(deadline = performance.now() + SETUP_TIMEOUT) {
   const candidates = []
   if (process.env.SSHLAB_MCP_SYSTEM_PYTHON) {
     candidates.push({ command: process.env.SSHLAB_MCP_SYSTEM_PYTHON, args: [] })
@@ -205,10 +222,10 @@ export async function findSystemPython() {
       candidate.command,
       [
         ...candidate.args,
-        '-c',
+        '-I', '-B', '-c',
         'import sys, venv, ensurepip; print(sys.version_info[0], sys.version_info[1])',
       ],
-      { timeoutMs: 15000 }
+      { timeoutMs: remaining(deadline, 15000) }
     )
     if (result.code !== 0) continue
     const parts = result.stdout.trim().split(/\s+/)
@@ -231,36 +248,36 @@ async function prepareRuntime() {
     throw new Error('npm 包缺少内置依赖清单，请重新安装 sshlab-mcp-dsh。')
   }
   const paths = runtimePaths()
-  const ready = () =>
-    existsSync(paths.stamp) &&
-    existsSync(paths.python) &&
-    existsSync(paths.entry)
-  if (ready()) {
+  const ready = () => {
+    try {
+      const stamp = JSON.parse(readFileSync(paths.stamp, 'utf8'))
+      return stamp.version === VERSION && stamp.checked === true &&
+        stamp.python === paths.python && stamp.entry === paths.entry &&
+        validTarget(paths.python, paths.entry) &&
+        existsSync(path.join(paths.directory, 'src', 'dsh_bridge.py'))
+    } catch {
+      return false
+    }
+  }
+  const service = () => {
+    writePointer(paths.python, paths.entry)
     return { python: paths.python, entry: paths.entry, mode: 'bundled' }
   }
+  if (ready()) return service()
   mkdirSync(RUNTIME_ROOT, { recursive: true })
-  const deadline = Date.now() + SETUP_TIMEOUT
-  let acquired = false
-  while (!acquired) {
-    if (ready()) {
-      return { python: paths.python, entry: paths.entry, mode: 'bundled' }
-    }
-    try {
-      const handle = openSync(paths.lock, 'wx')
-      closeSync(handle)
-      acquired = true
-    } catch (error) {
-      if (!error || error.code !== 'EEXIST') throw error
-      if (Date.now() > deadline) {
-        throw new Error('另一个进程正在准备 sshlab-mcp 运行时，等待超时。')
-      }
-      await sleep(1000)
-    }
+  const deadline = performance.now() + SETUP_TIMEOUT
+  let release
+  while (!(release = trySetupLock(paths.lock, VERSION))) {
+    if (ready()) return service()
+    progress('waiting')
+    await sleep(remaining(deadline, 1000))
   }
   try {
-    if (ready()) {
-      return { python: paths.python, entry: paths.entry, mode: 'bundled' }
-    }
+    if (ready()) return service()
+    progress('python')
+    const systemPython = await findSystemPython(deadline)
+    progress('venv')
+    rmSync(paths.stamp, { force: true })
     mkdirSync(paths.directory, { recursive: true })
     rmSync(path.join(paths.directory, 'src'), { recursive: true, force: true })
     cpSync(BUNDLED_SRC, path.join(paths.directory, 'src'), { recursive: true })
@@ -270,21 +287,21 @@ async function prepareRuntime() {
       path.join(paths.directory, 'requirements', 'requirements-lock.txt')
     )
     rmSync(paths.venv, { recursive: true, force: true })
-    const systemPython = await findSystemPython()
     const created = await run(
       systemPython.command,
-      [...systemPython.args, '-m', 'venv', paths.venv],
-      { timeoutMs: 300000 }
+      [...systemPython.args, '-I', '-m', 'venv', paths.venv],
+      { timeoutMs: remaining(deadline, 300000) }
     )
     if (created.code !== 0 || !existsSync(paths.python)) {
       throw new Error(
         '创建 Python 虚拟环境失败：' + tail(created.stderr || created.stdout)
       )
     }
+    progress('dependencies')
     const installed = await run(
       paths.python,
       [
-        '-m',
+        '-I', '-m',
         'pip',
         'install',
         '--disable-pip-version-check',
@@ -293,7 +310,7 @@ async function prepareRuntime() {
         path.join(paths.directory, 'requirements', 'requirements-lock.txt'),
       ],
       {
-        timeoutMs: PIP_TIMEOUT,
+        timeoutMs: remaining(deadline),
         env: {
           ...process.env,
           PIP_CACHE_DIR:
@@ -308,33 +325,37 @@ async function prepareRuntime() {
           tail(installed.stderr || installed.stdout)
       )
     }
-    writeFileSync(
-      paths.stamp,
-      JSON.stringify(
-        {
-          version: VERSION,
-          python: paths.python,
-          entry: paths.entry,
-          created: new Date().toISOString(),
-        },
-        null,
-        2
-      ) + '\n',
-      'utf8'
+    progress('verifying')
+    const checked = await run(
+      paths.python,
+      ['-I', '-B', '-X', 'utf8', path.join(paths.directory, 'src', 'runtime_check.py')],
+      { timeoutMs: remaining(deadline, 60000) }
     )
-    writePointer(paths.python, paths.entry)
-    return { python: paths.python, entry: paths.entry, mode: 'bundled' }
-  } finally {
-    if (acquired) {
-      try { unlinkSync(paths.lock) } catch {}
+    if (checked.code !== 0) {
+      throw new Error('验证 sshlab-mcp 运行时失败：' + tail(checked.stderr || checked.stdout))
     }
+    const stamp = {
+      version: VERSION, checked: true, python: paths.python, entry: paths.entry,
+      created: new Date().toISOString(),
+    }
+    writeFileSync(paths.stamp + '.tmp', JSON.stringify(stamp, null, 2) + '\n', 'utf8')
+    renameSync(paths.stamp + '.tmp', paths.stamp)
+    return service()
+  } finally {
+    release()
   }
 }
 
 export function ensureRuntime() {
   if (!setupPromise) {
-    setupPromise = prepareRuntime().catch((error) => {
+    progress('starting')
+    setupPromise = prepareRuntime().then((target) => {
+      progress('ready')
+      return target
+    }).catch((error) => {
       setupPromise = null
+      // Keep raw pip diagnostics and local paths out of the web API.
+      progress('failed', status.stage)
       throw error
     })
   }
@@ -342,41 +363,21 @@ export function ensureRuntime() {
 }
 
 export async function resolveService() {
-  const envPython = process.env.SSHLAB_MCP_PYTHON
-  const envEntry = process.env.SSHLAB_MCP_ENTRY
-  if (validTarget(envPython, envEntry)) {
-    return {
-      python: envPython,
-      entry: envEntry,
-      bridge: path.join(path.dirname(envEntry), 'dsh_bridge.py'),
-      mode: 'env',
+  const python = process.env.SSHLAB_MCP_PYTHON
+  const entry = process.env.SSHLAB_MCP_ENTRY
+  let target
+  if (validTarget(python, entry)) {
+    target = { python, entry, mode: 'env' }
+  } else {
+    const saved = readPointer()
+    if (!existsSync(BUNDLED_SRC) && saved && validTarget(saved.python, saved.entry)) {
+      target = { python: saved.python, entry: saved.entry, mode: 'pointer' }
+    } else {
+      target = await ensureRuntime()
     }
   }
-  const saved = readPointer()
-  const hasBundled = existsSync(BUNDLED_SRC)
-  if (saved && validTarget(saved.python, saved.entry)) {
-    if (!hasBundled) {
-      return {
-        python: saved.python,
-        entry: saved.entry,
-        bridge: path.join(path.dirname(saved.entry), 'dsh_bridge.py'),
-        mode: 'pointer',
-      }
-    }
-    if (saved.version === VERSION) {
-      return {
-        python: saved.python,
-        entry: saved.entry,
-        bridge: path.join(path.dirname(saved.entry), 'dsh_bridge.py'),
-        mode: 'bundled',
-      }
-    }
-  }
-  const runtime = await ensureRuntime()
-  return {
-    ...runtime,
-    bridge: path.join(path.dirname(runtime.entry), 'dsh_bridge.py'),
-  }
+  progress('ready')
+  return { ...target, bridge: path.join(path.dirname(target.entry), 'dsh_bridge.py') }
 }
 
 function isMain() {
@@ -391,7 +392,8 @@ function isMain() {
 async function runProxy() {
   const service = await resolveService()
   const child = spawn(service.python, ['-I', '-B', '-X', 'utf8', service.entry], {
-    cwd: path.dirname(service.entry),
+    // projects.START snapshots the caller directory before launch.py changes it.
+    cwd: process.cwd(),
     env: process.env,
     stdio: 'inherit',
     windowsHide: true,

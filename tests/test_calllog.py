@@ -5,6 +5,7 @@ import json
 import os
 import re
 import sys
+import threading
 import time as clock
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -16,6 +17,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 import calllog
+import calllog_view
 import projects
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -60,6 +62,7 @@ def test_record_and_dynamic_location(tmp_path, monkeypatch):
     assert path.read_bytes().count(b"\n") == 1
     assert "中文".encode() in path.read_bytes()
     (row,) = rows(path)
+    assert re.fullmatch("[0-9a-f]{32}", row.pop("event_id"))
     ts = row.pop("ts")
     assert ts > 0
     stamp = row.pop("time")
@@ -249,7 +252,7 @@ def test_zero_tail_skips_complete_history():
             return data
 
     stream = ReadCounter(history)
-    entries, suffix = calllog._tail(stream, len(history), 0, "")
+    entries, suffix = calllog_view._tail(stream, len(history), 0, "")
     assert not list(entries) and suffix == b""
     assert stream.read_bytes == 1
 
@@ -313,7 +316,7 @@ def test_tail_filter_json_and_controls(monkeypatch, capsys):
     with path.open("ab") as stream:
         stream.write(b"invalid\n\xff\n[]\n" + b'{"tool":"task_0"}')
     for chunk in (1, 13, 65536):
-        monkeypatch.setattr(calllog, "_CHUNK", chunk)
+        monkeypatch.setattr(calllog_view, "_CHUNK", chunk)
         calllog.main(["--tool", "task_0", "-n", "2", "--json"])
         output = capsys.readouterr()
         assert "日志:" in output.err and "日志:" not in output.out
@@ -342,7 +345,7 @@ def test_tail_filter_json_and_controls(monkeypatch, capsys):
 
 def test_follow_partial_and_rotation(monkeypatch, capsys):
     path = calllog.log_path()
-    monkeypatch.setattr(calllog, "_CHUNK", 7)
+    monkeypatch.setattr(calllog_view, "_CHUNK", 7)
     sample = '{"tool":"watch","text":"中文"}\n'.encode()
     cut = sample.index("中".encode()) + 1
 
@@ -552,11 +555,27 @@ def test_limits_and_oversized_record(monkeypatch):
 def test_time_and_error_filters(monkeypatch, capsys):
     path = calllog.log_path()
     now = clock.time()
+
     def stamp(ts):
-        return datetime.fromtimestamp(ts).astimezone().isoformat(timespec="milliseconds")
+        return (
+            datetime.fromtimestamp(ts).astimezone().isoformat(timespec="milliseconds")
+        )
+
     data = [
-        {"tool": "ok", "ts": now - 60, "time": stamp(now - 60), "ok": True, "duration_ms": 1},
-        {"tool": "bad", "ts": now - 30, "ok": False, "duration_ms": 2, "error": "RuntimeError: boom"},
+        {
+            "tool": "ok",
+            "ts": now - 60,
+            "time": stamp(now - 60),
+            "ok": True,
+            "duration_ms": 1,
+        },
+        {
+            "tool": "bad",
+            "ts": now - 30,
+            "ok": False,
+            "duration_ms": 2,
+            "error": "RuntimeError: boom",
+        },
         {"tool": "legacy", "ts": now, "ok": True, "duration_ms": 3},
     ]
     with path.open("ab") as stream:
@@ -588,7 +607,97 @@ def test_display_has_full_date(monkeypatch, capsys):
 def test_threads_with_cap(monkeypatch):
     monkeypatch.setenv(PREFIX + "_MAX_BYTES", "4096")
     with ThreadPoolExecutor(max_workers=8) as pool:
-        list(pool.map(lambda i: calllog.record("t", {"i": i}, {"v": "x" * 80}), range(120)))
+        list(
+            pool.map(
+                lambda i: calllog.record("t", {"i": i}, {"v": "x" * 80}), range(120)
+            )
+        )
     path = calllog.log_path()
     assert path.stat().st_size <= 4096
     assert all(isinstance(r, dict) for r in rows(path))
+
+
+@pytest.mark.parametrize("count", [0, 2])
+def test_follow_resumes_after_size_cleanup(monkeypatch, capsys, count):
+    monkeypatch.setenv(PREFIX + "_MAX_BYTES", "4096")
+    for number in range(14):
+        calllog.record("task", {"n": number, "value": "x" * 90})
+    prior = rows()
+    original = calllog.log_path().stat().st_ino
+    fresh = []
+
+    def wait(_):
+        if fresh:
+            raise KeyboardInterrupt
+        for number in range(14, 30):
+            calllog.record("task", {"n": number, "value": "x" * 90})
+            fresh.append(number)
+            if calllog.log_path().stat().st_ino != original:
+                return
+        pytest.fail("expected a size trim")
+
+    monkeypatch.setattr(calllog.time, "sleep", wait)
+    calllog.main(["--follow", "--json", "-n", str(count)])
+    seen = [
+        json.loads(line)["args"]["n"] for line in capsys.readouterr().out.splitlines()
+    ]
+    assert seen == ([r["args"]["n"] for r in prior[-count:]] if count else []) + fresh
+
+
+def test_expiry_preserves_appends_during_scan(monkeypatch):
+    path = calllog.log_path()
+    path.write_bytes(b'{"tool":"expired","ts":1}\n')
+    timestamp = calllog._timestamp
+
+    def append(row):
+        calllog._append(path, b'{"tool":"fresh"}\n')
+        return timestamp(row)
+
+    monkeypatch.setattr(calllog, "_timestamp", append)
+    calllog.maintain()
+    assert rows() == [{"tool": "fresh"}]
+
+
+@pytest.mark.parametrize("cap", [1200, 8192])
+def test_partial_log_cannot_swallow_next_record(monkeypatch, cap):
+    monkeypatch.setenv(PREFIX + "_MAX_BYTES", str(cap))
+    path = calllog.log_path()
+    calllog.record("first", {})
+    with path.open("ab") as f:
+        f.write(b'{"tool":"' + b"x" * 1000)
+    calllog.record("latest", {})
+    assert [row["tool"] for row in rows()] == ["first", "latest"]
+    assert path.stat().st_size <= cap
+
+
+def test_background_cleanup_allows_concurrent_trim(monkeypatch):
+    path = calllog.log_path()
+    path.write_bytes(
+        (b'{"tool":"expired","ts":1,"result":"' + b"x" * 4096 + b'"}\n') * 256
+    )
+    pause, resume = threading.Event(), threading.Event()
+    original = calllog._timestamp
+
+    def slow(row):
+        if not pause.is_set():
+            pause.set()
+            resume.wait(timeout=10)
+        return original(row)
+
+    monkeypatch.setattr(calllog, "_timestamp", slow)
+    prior = calllog.stats()
+    calllog.maintain()
+    try:
+        assert pause.wait(timeout=5)
+        with calllog.open_reader(path) as reader:
+            monkeypatch.setenv(PREFIX + "_MAX_BYTES", "4096")
+            calllog.record("during", {})
+            assert reader.readline().startswith(b'{"tool":"expired"')
+            assert rows()[-1]["tool"] == "during"
+    finally:
+        resume.set()
+        assert calllog._maintenance.acquire(timeout=10)
+        calllog._maintenance.release()
+    assert [row["tool"] for row in rows()] == ["during"]
+    assert calllog.stats()["skipped"] == prior["skipped"]
+    assert not list(path.parent.glob(".calls-*"))

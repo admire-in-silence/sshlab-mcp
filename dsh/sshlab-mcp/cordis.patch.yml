@@ -29,7 +29,15 @@
             let saved = null;
             try { saved = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.sshlab-mcp', 'dsh.json'), 'utf8')); } catch {}
             if (bundled) {
-              if (saved && saved.version === version && exists(saved.python) && exists(saved.entry)) return saved.python;
+              let checked = false;
+              try {
+                const dir = path.join(os.homedir(), '.sshlab-mcp', 'runtime', version);
+                const stamp = JSON.parse(fs.readFileSync(path.join(dir, 'runtime.json'), 'utf8'));
+                checked = saved?.version === version && stamp.version === version && stamp.checked === true &&
+                  stamp.python === saved.python && stamp.entry === saved.entry &&
+                  exists(saved.python) && exists(saved.entry) && exists(path.join(dir, 'src', 'dsh_bridge.py'));
+              } catch {}
+              if (checked) return saved.python;
               return process.execPath;
             }
             if (saved && exists(saved.python) && exists(saved.entry)) return saved.python;
@@ -54,7 +62,15 @@
             let saved = null;
             try { saved = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.sshlab-mcp', 'dsh.json'), 'utf8')); } catch {}
             if (bundled) {
-              if (saved && saved.version === version && exists(saved.python) && exists(saved.entry)) return ['-I', '-B', '-X', 'utf8', saved.entry];
+              let checked = false;
+              try {
+                const dir = path.join(os.homedir(), '.sshlab-mcp', 'runtime', version);
+                const stamp = JSON.parse(fs.readFileSync(path.join(dir, 'runtime.json'), 'utf8'));
+                checked = saved?.version === version && stamp.version === version && stamp.checked === true &&
+                  stamp.python === saved.python && stamp.entry === saved.entry &&
+                  exists(saved.python) && exists(saved.entry) && exists(path.join(dir, 'src', 'dsh_bridge.py'));
+              } catch {}
+              if (checked) return ['-I', '-B', '-X', 'utf8', saved.entry];
               return pkgDir ? [path.join(pkgDir, 'bootstrap.mjs')] : [];
             }
             if (saved && exists(saved.python) && exists(saved.entry)) return ['-I', '-B', '-X', 'utf8', saved.entry];
@@ -65,7 +81,7 @@
           DSH_PRIMARY_RUNTIME: !!js "process.env.DSH_PRIMARY_RUNTIME || ''"
           DSH_PROFILE: !!js "process.env.DSH_PROFILE || ''"
           DSH_HOME: !!js "process.env.DSH_HOME || ''"
-        startupTimeoutMs: 300000
+        startupTimeoutMs: 960000
         toolCallTimeoutMs: 180000
         toolLoading: on-demand
         failOnStartupError: false

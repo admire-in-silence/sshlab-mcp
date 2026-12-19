@@ -27,6 +27,8 @@ def isolated(tmp_path, monkeypatch):
         "launch",
         "cli",
         "projects",
+        "project_rules",
+        "timings",
         "profiles",
         "background",
         "ledger",

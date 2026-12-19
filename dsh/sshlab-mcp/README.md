@@ -9,6 +9,8 @@
 
 推荐在 DSH 的 PTC（`run_code`）模式下使用 sshlab-mcp 工具：先通过 `mcp__sshlab_mcp__load_tools` 按需加载，再在一次 `run_code` 执行中组合调用所需工具，避免把 48 个工具全部展开到主对话。bundle 的会话事件监听也支持 PTC 的 `tool/ptc-dispatch-start` 和 `tool/ptc-dispatch` 事件；PTC 模式与是否开启 MCP 日志终端无关。
 
+需要查看概况时，可一次调用 `server_overview(sections=["jobs","transfers","monitor"])`。这会读取本机统计，不连接 SSH。
+
 npm 包内置 sshlab-mcp 的 Python 服务源码和锁定版本的依赖清单，但不包含已经安装的 Python 依赖或虚拟环境，也不包含 `postinstall` 脚本。
 
 ## 从 npm 安装
@@ -22,14 +24,17 @@ dsh plugin --profile web add sshlab-mcp-dsh
 1. 查找可用的 Python 3.11+ 解释器：优先使用 `SSHLAB_MCP_SYSTEM_PYTHON`。仅在 DSH Desktop 运行时（`DSH_PROFILE=desktop` 或 Electron 进程）或显式设置了 `DSH_PRIMARY_RUNTIME` 时，才尝试 DSH 自带的 primary runtime Python（默认位于 `%USERPROFILE%\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe`，需平台和架构匹配并支持 `venv`）；其余情况跳过该目录，依次尝试系统 `py -3.11`、`python`、`python3`。不会向 DSH 自带的 Python 环境安装依赖。
 2. 在 `%USERPROFILE%\.sshlab-mcp\runtime\<版本>\` 创建虚拟环境 `venv`。
 3. 用 `pip install -r requirements-lock.txt` 安装 Python 依赖（首次初始化需要联网）。
-4. 把该运行时的 `python` 和 `runtime\src\launch.py` 写入 `%USERPROFILE%\.sshlab-mcp\dsh.json`。
+4. 在隔离的配置目录中检查运行依赖并验证 48 个 MCP 工具可以注册，检查成功后写入 `runtime.json`。
+5. 把该运行时的 `python` 和 `runtime\src\launch.py` 写入 `%USERPROFILE%\.sshlab-mcp\dsh.json`。
 
-首次初始化通常需要几十秒到几分钟，期间 MCP 工具会稍后才可用；初始化完成后启动会直接复用已有运行时。配置目录 `C:\Users\<用户>\.codex\sshlab-mcp` 由 sshlab-mcp 在第一次保存服务器或项目时自动创建，页面会显示实际路径。
+首次初始化通常需要几十秒到几分钟。侧边栏 **SSH 实验环境** 显示查找 Python、创建环境、安装依赖和自检的进度。等待其他进程和初始化共用 15 分钟，DSH 的启动超时为 16 分钟。多个进程同时首次启动时共用安装结果。安装进程意外退出后，下次启动会回收已确认失效的锁。初始化完成后启动会复用已有环境。
 
-DSH 的 pnpm 默认会阻止依赖包的安装脚本，因此本包不在 `npm install` 阶段用 `postinstall` 静默执行，而是由插件加载时的 Host 端自动执行上述初始化指令；不需要批准安装脚本。若首次初始化失败（例如缺少 Python 3.11 或网络不可用），修正后可重新加载 DSH，或手动运行：
+配置目录 `C:\Users\<用户>\.codex\sshlab-mcp` 由 sshlab-mcp 在第一次保存服务器或项目时自动创建，页面会显示实际路径。
 
-```powershell
-node "$env:USERPROFILE\.dsh\profiles\web\node_modules\sshlab-mcp-dsh\bootstrap.mjs" --setup
+DSH 的 pnpm 默认会阻止依赖包的安装脚本，因此本包不在 `npm install` 阶段用 `postinstall` 静默执行，而是由插件加载时的 Host 端自动执行上述初始化指令；不需要批准安装脚本。若首次初始化失败（例如缺少 Python 3.11 或网络不可用），修正后可在页面点击 **重试**。需要查看具体报错时，在 Git Bash 运行以下命令。
+
+```bash
+node "$HOME/.dsh/profiles/web/node_modules/sshlab-mcp-dsh/bootstrap.mjs" --setup
 ```
 
 如果设置了 `SSHLAB_MCP_PYTHON` 和 `SSHLAB_MCP_ENTRY`，它们会覆盖内置运行时，直接使用指定的外部 sshlab-mcp 安装。桌面版 DSH 如果从图标启动，安装后需要重新加载或重启 DSH。
@@ -104,7 +109,7 @@ git tag dsh-v<版本号>
 git push origin dsh-v<版本号>
 ```
 
-`.github/workflows/publish-npm.yml` 会在 tag 版本与 `package.json` 一致时运行 `npm publish --access public`；也可以在 GitHub Actions 页面手动触发 `workflow_dispatch`。工作流只需要 `id-token: write` 权限，不读取任何长期 npm token。
+`.github/workflows/publish-npm.yml` 先复用 Windows 持续集成检查，验证依赖、工具注册、测试和打包内容。检查通过且 tag 版本与 `package.json` 一致时运行 `npm publish --access public`；也可以在 GitHub Actions 页面手动触发 `workflow_dispatch`。只有发布任务请求 `id-token: write` 权限。
 
 ## 许可证
 

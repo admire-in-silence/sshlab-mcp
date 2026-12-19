@@ -13,7 +13,7 @@
 - `source="cache"` 只查本机，`live` 实时核验。`auto` 对索引查询复用 60 秒内完整快照，超时按需刷新。`workspace_status`、`server_diagnose` 和实验状态类查询仅显式 `live` 才访问远端。`job_list`、`list_directory` 的 `auto` 按实时查询处理。读取文本与实际写入始终实时核对。
 - `detail_level` 可取 `compact`、`detail`、`full`。默认返回简明结果。`limit=0` 应用模式默认值。普通列表每页最多 500 项，紧凑模式下搜索默认 15 项。文本最多 5000 行，三种模式的单页字符预算分别为 4000、16000、64000。紧凑模式文本默认 60 行，较长单行可跨页。列表还受字符预算约束，至少保留一个完整条目。
 - `has_more=true` 时原样保留参数，用 `next_cursor` 作为 `cursor`。游标绑定结果版本或扫描记录。版本改变须从头查询。`full` 仍然分页。`truncated` 标记当前页是否省略后续内容，`complete` 另表示底层覆盖完整性。`snapshot_version` 可能是工作区版本或响应摘要，不用来授权写入。
-- 本机目录、索引检索和变更记录的翻页游标绑定当前项目、服务器和查询条件。更换范围、过滤条件或展示级别时请重新查询。索引重建、配置修订、变更历史裁剪，以及详细目录中文件核验时间变化，也可能需要从第一页重读。
+- 本机目录、索引检索、变更记录、传输、监控、缓存训练列表和实验列表的翻页游标绑定当前项目、服务器和查询条件。更换范围、过滤条件或展示级别时请重新查询。索引重建、配置修订、变更历史裁剪，以及详细目录中文件核验时间变化，也可能需要从第一页重读。
 
 - 索引查询留意 `verified`、`stale`、`complete` 和 `warning`。时间字段为 Unix 秒，`mtime_ns`、`ctime_ns` 为纳秒。`auto` 刷新失败会提示旧快照，`live` 不完整时单独返回警告。查询中的 `refresh_cursor` 专用于 `workspace_refresh`，与阅读分页游标分开。扫描中断或范围变化见[恢复指南](UPGRADE.md)。
 - 有待提醒的变化时，下一次对应服务器的调用可附带 `file_changes`，含分类数量、最多三条路径及 `through`。`workspace_changes` 直接展示的条目不重复提醒。通知按会话消费，首轮建库静默，不主动发起 SSH。
@@ -51,7 +51,7 @@
 
 `project_add(new_project_id, local_root, remote_root, python, servers, name="", primary="src", local_code=".", remote_code="src", datasets="", permissions=null, server_id="", project_id="")`
 
-登记一个新项目，不连接 SSH。`new_project_id` 不能与已有项目重复；`local_root` 是本机存在的目录；`servers` 必须是已登记的服务器别名数组；`permissions` 在默认 `READ` 与 `INDEX` 之外追加能力。省略 `name` 时使用本机目录名。
+登记一个新项目，不连接 SSH。`new_project_id` 不能与已有项目重复。`local_root` 必须已存在，`.` 和相对路径按客户端启动服务时的工作目录解析。DSH 网页登记只接受绝对路径。`servers` 必须是已登记的服务器别名数组。`permissions` 在默认 `READ` 与 `INDEX` 之外追加能力。省略 `name` 时使用本机目录名。
 
 ### `server_add`
 
@@ -87,15 +87,15 @@
 
 ### `server_overview`
 
-`server_overview(server_id="", all_servers=false, project_id="")`
+`server_overview(server_id="", all_servers=false, sections=null, project_id="")`
 
-本机队列、上次连接、异常、工作区和实验汇总。`all_servers=true` 返回当前项目分服务器的 `servers`。
+本机队列、上次连接、异常、工作区和实验汇总。可用 `sections` 数组按需选择 `workspace`、`jobs`、`transfers`、`monitor`、`experiments`、`incidents`，省略时全部返回，空数组会报错。`jobs` 给出 `total`、`running`、`failed`、`unresolved`，排除重复复用的提交。`monitor` 和 `transfers` 各给出 `total`、`active`、`paused` 和 `blocked`。这些数量来自本机记录，实时状态仍需单独核实。`all_servers=true` 返回当前项目分服务器的 `servers`。
 
 ### `server_diagnose`
 
 `server_diagnose(server_id="", source="cache", project_id="")`
 
-本地完整性检查。`live` 额外检查 SSH、解释器、磁盘和 GPU。先看 `integrity_ok`、`connected` 和 `workspace_ok`。
+本地完整性检查。`live` 额外检查 SSH、解释器、磁盘和 GPU。先看 `integrity_ok`、`connected` 和 `workspace_ok`。`call_log` 显示本进程累计的跳过条数 `skipped`、清理异常次数 `cleanup_errors`、清理尝试次数 `cleanups` 和清理总耗时 `cleanup_ms`。
 
 ## 工作区与文件变化
 

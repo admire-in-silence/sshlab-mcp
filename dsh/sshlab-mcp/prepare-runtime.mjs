@@ -9,10 +9,7 @@ const TARGET = path.join(HERE, 'runtime')
 rmSync(TARGET, { recursive: true, force: true })
 cpSync(path.join(ROOT, 'src'), path.join(TARGET, 'src'), {
   recursive: true,
-  filter: (source) =>
-    !source.includes(`${path.sep}__pycache__`) &&
-    !source.endsWith('.pyc') &&
-    !source.endsWith('.pyo'),
+  filter: (source) => source === path.join(ROOT, 'src') || source.endsWith('.py'),
 })
 mkdirSync(path.join(TARGET, 'requirements'), { recursive: true })
 copyFileSync(

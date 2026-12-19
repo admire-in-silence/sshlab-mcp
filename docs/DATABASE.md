@@ -8,6 +8,12 @@
 
 [ledger.py](../src/ledger.py) 定义兼容表和调用入口，[schema.py](../src/schema.py) 定义其余结构、迁移、保留策略和并发控制。本版 `PRAGMA user_version=21`，以下 24 张业务表不计 SQLite 内部表。时间通常为 Unix 秒，带 `_ns` 的时间为纳秒。文件大小、分块长度和偏移为字节。布尔值以 0 或 1 存放。
 
+## 2026 年 12 月 19 日历史分页
+
+数据库版本保持 21。初始化时按需补齐 6 个索引和 13 个触发器。`by_work_history`、`by_job_history`、`by_experiment_history` 支持稳定排序，相同时间的记录再按编号排序。`by_artifact_path` 用于按产物路径筛选，`by_job_state` 和 `by_work_state` 用于汇总数量。首次为大库建立索引需要额外时间和磁盘空间。
+
+[历史查询](../src/history.py)在同一个读事务中取得总数、修订号和当前页。程序只将当前页需要的任务转为 Python 对象。总数统计和较深页码的偏移仍可能扫描多条索引记录。游标随项目配置、服务器、数据库身份、筛选条件、详情级别和相关数据修订号变化而失效。
+
 ## 2026 年 12 月 18 日查询优化
 
 状态库版本保持 21。按需添加 `events(delivery,seq)`、`training_events(job_id,seq)`、`transfer_events(transfer_id,seq)` 和 `submissions(remote_task_id)` 四个索引。已初始化的库在身份校验通过后可直接读取。工具请求结束时关闭复用连接，后台队列进程在退出时关闭连接。
@@ -45,7 +51,9 @@
 
 `defaults` 保存默认工作区名称、根目录、类型和过滤规则摘要。第一次读取 V2.1 的旧标记时保留有效快照。新增分组自动建档，变更路径会清除该范围的文件索引和扫描进度，保留启用、提醒、规则及历史记录。移除的分组标成 `retired:` 并从当前列表隐藏，重新加入沿用原设置。自定义工作区同名冲突时拒绝覆盖。
 
-`full_scan:<workspace_id>` 保存最近一次非托管工作区完整扫描的 `[扫描编号, 完成时间]`。仅当完成时间与 `workspaces.verified` 一致时生效。该标记与工作区版本在同一事务发布，清理旧扫描历史不会使它失效。
+`page:work:watch`、`page:work:transfer`、`page:jobs`、`page:experiments`、`page:artifacts` 保存各类历史的修订号。`page:tree:<workspace_id>` 记录文件观测字段的变化，用于详细目录翻页。触发器与修改数据的事务一起提交或回滚。只读查询无需对全部历史重新计算摘要。
+
+`full_scan:<workspace_id>` 保存最近一次非托管工作区完整扫描的 `[扫描编号, 完成时间]`。仅当完成时间与 `workspaces.verified` 一致时生效。该标记与工作区版本在同一事务发布，清理旧扫描历史不会使它失效。同一时钟刻度内完成的扫描按顺序发布，完整扫描使用略晚于已有观测的可表示时间，避免逐条重写无变化的文件。
 
 `key, value`
 

@@ -1,35 +1,32 @@
 """Codex MCP entry point, local only."""
 
-import base64
-import difflib
-import json
-from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 
 from mcp.server.fastmcp import FastMCP
 
 import background
 import configuration
+import experiment_views
 import experiments
+import history
 import indexing
 import profiles
 import projects
 import queries
+import sync_files
 import training
 import transfers
 import watch
-import worker
 from connections import check, session
+from dispatch import registrar
 from ledger import check_id, for_profile
 from responses import (
     Detail,
     Source,
     compact_job,
-    compact_task,
     page,
-    registrar,
-    text_page,
 )
+from sync_files import plan
 
 mcp = FastMCP(
     "sshlab_mcp",
@@ -79,7 +76,7 @@ def project_add(
     permissions: list[str] | None = None,
     server_id: str = "",
 ) -> dict[str, Any]:
-    """Register a local project mapping without connecting to SSH. permissions adds to the default READ and INDEX."""
+    """Register a local project without SSH. Relative local_root uses the original client working directory. permissions adds to READ and INDEX."""
     return configuration.add_project(
         new_project_id,
         local_root,
@@ -106,9 +103,7 @@ def server_add(
     server_id: str = "",
 ) -> dict[str, Any]:
     """Register a server without exposing a password. The user must enter the SSH password locally with sshlab-mcp.sh passwd."""
-    return configuration.add_server(
-        alias, host, username, port, name, permissions
-    )
+    return configuration.add_server(alias, host, username, port, name, permissions)
 
 
 @tool
@@ -389,77 +384,6 @@ def ensure_worker(db, kind):
         return False
 
 
-def local(root, name):
-    p = PurePosixPath(name)
-    if (
-        not p.parts
-        or p.is_absolute()
-        or any(c in name for c in "\\:\0")
-        or any(
-            part.startswith(".")
-            or part.endswith((" ", "."))
-            or Path(part).is_reserved()
-            for part in p.parts
-        )
-    ):
-        raise ValueError("Unsafe local path")
-    dest = projects.current().local / root / p
-    if dest.resolve() != dest or dest.is_symlink():
-        raise ValueError("No local symlinks")
-    return dest
-
-
-def sync_paths(project, group, paths):
-    if group not in project.groups:
-        raise ValueError("Unknown sync group")
-    if not 1 <= len(paths) <= 25:
-        raise ValueError("Select 1 to 25 files")
-    folder, remote = project.groups[group]
-    pairs = {}
-    for name in paths:
-        p = PurePosixPath(name)
-        if (
-            p.as_posix() != name
-            or p.suffix.lower() not in project.extensions
-            or worker.restricted(projects.joined(remote, name))
-            or projects.inside(projects.joined(folder, name), project.results)
-        ):
-            raise ValueError("Only relative code files")
-        pairs[name] = local(folder, name)
-    if len({n.casefold() for n in pairs}) != len(paths):
-        raise ValueError("Duplicate path")
-    return remote, pairs
-
-
-def plan(ssh, group, paths, direction):
-    project = projects.current()
-    if direction not in ("push", "pull"):
-        raise ValueError("Unknown sync direction")
-    remote, selected = sync_paths(project, group, paths)
-    pairs = {name: worker.current(file) for name, file in selected.items()}
-    hashes = ssh.call("hash", paths=[projects.joined(remote, name) for name in pairs])
-    rows = []
-    for name, h in pairs.items():
-        r = hashes[projects.joined(remote, name)]
-        source, dest = (h, r) if direction == "push" else (r, h)
-        if not source:
-            raise ValueError("Missing source: " + name)
-        action = "same" if source == dest else "replace" if dest else "create"
-        rows.append({"name": name, "source": source, "dest": dest, "action": action})
-    result = {
-        "server_id": ssh.profile.alias,
-        "group": group,
-        "direction": direction,
-        "files": rows,
-    }
-    result["preview"] = worker.digest(
-        (
-            ssh.profile.scope + project.version + json.dumps(result, sort_keys=True)
-        ).encode()
-    )
-    return result
-
-
 Group = str
 Direction = Literal["push", "pull"]
 
@@ -491,26 +415,7 @@ def sync_diff(
     cursor: str = "",
 ) -> dict[str, Any]:
     """Review one existing UTF-8 file. Unified diff from local to remote, with newline normalization. Optional server_id selects a server for this call only."""
-    ssh = session(server_id)
-    remote, paths = sync_paths(projects.current(), group, [path])
-    left = worker.read_small(paths[path])
-    reply = ssh.call("get", path=projects.joined(remote, path), source=True)
-    right = base64.b64decode(reply["content"], validate=True)
-    if worker.digest(right) != reply["sha256"]:
-        raise ValueError("Checksum mismatch")
-    a, b = [d.decode("utf-8-sig").replace("\r\n", "\n") for d in (left, right)]
-    if max(len(a.splitlines()), len(b.splitlines())) > 20000:
-        raise ValueError("Too many lines for inline diff")
-    text = "".join(
-        difflib.unified_diff(
-            a.splitlines(True), b.splitlines(True), fromfile="local", tofile="remote"
-        )
-    )
-    return {
-        "identical": left == right,
-        "same_normalized_text": a == b,
-        **text_page(text, "diff", limit, cursor, detail_level),
-    }
+    return sync_files.diff(session(server_id), group, path, detail_level, limit, cursor)
 
 
 @tool
@@ -523,81 +428,15 @@ def sync_apply(
     server_id: str = "",
 ) -> dict[str, Any]:
     """Apply a matching preview. Allow replace only for reviewed differences. Stops on conflict. No deletes. Optional server_id selects a server for this call only."""
-    ssh = session(server_id)
-    if group not in projects.current().groups:
-        raise ValueError("Unknown group. Check project_list.")
-    folder, remote = projects.current().groups[group]
-    with ssh.lock:
-        check = plan(ssh, group, paths, direction)
-        if check["preview"] != preview:
-            raise ValueError("Files changed. Preview again.")
-        if not replace and any(row["action"] == "replace" for row in check["files"]):
-            raise ValueError("Review differences before setting replace=true")
-        done = []
-        for row in check["files"]:
-            if row["action"] == "same":
-                continue
-            path = local(folder, row["name"])
-            name = projects.joined(remote, row["name"])
-            try:
-                if direction == "push":
-                    data = worker.read_small(path)
-                    if worker.digest(data) != row["source"]:
-                        raise ValueError("Source changed")
-                    written = ssh.call(
-                        "put",
-                        path=name,
-                        expected=row["dest"],
-                        content=base64.b64encode(data).decode(),
-                    )
-                else:
-                    data = base64.b64decode(
-                        ssh.call("get", path=name)["content"], validate=True
-                    )
-                    if worker.digest(data) != row["source"]:
-                        raise ValueError("Source changed")
-                    written = worker.atomic(path, data, row["dest"])
-                if written != row["source"]:
-                    raise ValueError("Checksum mismatch")
-                done.append(name)
-            except (OSError, ValueError, RuntimeError) as e:
-                raise RuntimeError(
-                    f"Verified {done}. Check {name} before retrying: {e}"
-                ) from None
-        result = {"verified": done, "unchanged": len(paths) - len(done)}
-        try:
-            queries.read_files(ssh, done, analyze=True, origin="sync")
-        except Exception:  # noqa: BLE001 -- the verified sync result must survive an indexing failure
-            result["warning"] = "Verified writes. Refresh local index."
-        return result
+    return sync_files.apply(
+        session(server_id), group, paths, preview, direction, replace
+    )
 
 
 @tool
 def fetch_result(path: str, server_id: str = "") -> dict[str, Any]:
     """Download one <=2 MiB result into the local project results folder. Never replace."""
-    ssh = session(server_id)
-    p = PurePosixPath(path)
-    if not p.as_posix().startswith(
-        projects.paths(projects.current().outputs)
-    ) or p.suffix.lower() not in {
-        ".json",
-        ".csv",
-        ".tsv",
-        ".txt",
-        ".log",
-        ".png",
-        ".jpg",
-        ".webp",
-    }:
-        raise ValueError("Select one small result or figure")
-    dest = local(projects.current().results + "/" + ssh.profile.scope, path)
-    response = ssh.call("get", path=path)
-    data = base64.b64decode(response["content"], validate=True)
-    if worker.digest(data) != response["sha256"]:
-        raise ValueError("Checksum mismatch")
-    if worker.current(dest) != response["sha256"]:
-        worker.atomic(dest, data, None)
-    return {"path": str(dest), "sha256": worker.current(dest)}
+    return sync_files.fetch_result(session(server_id), path)
 
 
 @tool
@@ -677,16 +516,9 @@ def job_list(
     ssh = session(server_id)
     db = for_profile(ssh.profile)
     if source == "cache":
-        with db.db() as c:
-            rows = [
-                dict(r)
-                for r in c.execute(
-                    "SELECT remote_task_id AS job_id,task_status AS state,experiment_id,submission_id,gpu_config AS gpus,created_at AS started FROM submissions WHERE task_status!='REUSED' ORDER BY created_at DESC"
-                )
-            ]
-    else:
-        rows = ssh.call("jobs", compact=detail_level == "compact")
-        training.reconcile(db, rows)
+        return history.jobs(db, ssh.profile.alias, detail_level, limit, cursor)
+    rows = ssh.call("jobs", compact=detail_level == "compact")
+    training.reconcile(db, rows)
     rows = [
         compact_job(dict(r, server_id=ssh.profile.alias), detail_level) for r in rows
     ]
@@ -698,7 +530,7 @@ def job_list(
         detail_level,
         5,
         2000,
-        "cache" if source == "cache" else "live",
+        "live",
     )
 
 
@@ -808,23 +640,10 @@ def transfer_status(
     """Local queue progress and completed checksums."""
     ssh = session(server_id)
     db = for_profile(ssh.profile)
-    rows = (
-        [db.get(transfer_id, "transfer")]
-        if transfer_id
-        else db.rows("transfer", limit=None)
-    )
     return {
         "server_id": ssh.profile.alias,
         "worker_running": background.alive(db, "transfer"),
-        **page(
-            [compact_task(r, detail_level) for r in rows],
-            "tasks",
-            limit,
-            cursor,
-            detail_level,
-            5,
-            2300,
-        ),
+        **history.tasks(db, "transfer", transfer_id, detail_level, limit, cursor),
     }
 
 
@@ -891,22 +710,13 @@ def monitor_status(
     """Read the local monitoring journal, including terminal return codes and terminal event history. No new SSH requests. Optional server_id selects a server for this call only."""
     ssh = session(server_id)
     db = for_profile(ssh.profile)
-    tasks = [db.get(job_id, "watch")] if job_id else db.rows("watch", limit=None)
     return {
         "server_id": ssh.profile.alias,
         "worker_running": background.alive(db, "watch"),
-        **page(
-            [compact_task(r, detail_level) for r in tasks],
-            "tasks",
-            limit,
-            cursor,
-            detail_level,
-            5,
-            1800,
+        **history.tasks(db, "watch", job_id, detail_level, limit, cursor),
+        "notifications": db.events(
+            job_id=job_id, kind="watch", limit=3 if detail_level == "compact" else 50
         ),
-        "notifications": db.events(job_id=job_id, kind="watch")[
-            : 3 if detail_level == "compact" else 50
-        ],
     }
 
 
@@ -952,16 +762,7 @@ def experiment_list(
 ) -> dict:
     """Find experiments, optionally by associated checkpoint or result path."""
     db = for_profile(session(server_id).profile)
-    with db.db() as c:
-        rows = [
-            dict(r)
-            for r in c.execute(
-                """SELECT experiment_id,experiment_name,training_task_id,experiment_status,created_at FROM experiments
-             WHERE ?='' OR experiment_id IN (SELECT experiment_id FROM experiment_artifacts WHERE path=?) ORDER BY created_at DESC""",
-                (artifact_path, artifact_path),
-            )
-        ]
-    return page(rows, "experiments", limit, cursor, detail_level, 5)
+    return history.experiments(db, artifact_path, detail_level, limit, cursor)
 
 
 @tool
@@ -969,29 +770,9 @@ def experiment_status(
     experiment_id: str, server_id: str = "", source: Source = "cache"
 ) -> dict:
     """Check the recorded experiment status or reconcile a live task."""
-    ssh = session(server_id)
-    db = for_profile(ssh.profile)
-    with db.db() as c:
-        r = experiments.record(c, experiment_id)
-    if source == "live" and r["training_task_id"]:
-        job_status(r["training_task_id"], server_id=ssh.profile.alias)
-        with db.db() as c:
-            r = experiments.record(c, experiment_id)
-    result = {
-        k: v
-        for k, v in r.items()
-        if k
-        in (
-            "experiment_id",
-            "experiment_name",
-            "experiment_status",
-            "training_task_id",
-            "created_at",
-            "completed_at",
-        )
-    }
-    result["source"] = "live" if source == "live" and r["training_task_id"] else "cache"
-    return result
+    return experiment_views.status(
+        session(server_id), experiment_id, source, job_status
+    )
 
 
 @tool
@@ -1004,49 +785,9 @@ def experiment_details(
     cursor: str = "",
 ) -> dict:
     """Recorded inputs and hashes. snapshot_path reads an immutable local copy by path."""
-    import zlib
-
-    db = for_profile(session(server_id).profile)
-    with db.db() as c:
-        r = experiments.record(c, experiment_id)
-        if snapshot_path:
-            item = c.execute(
-                "SELECT * FROM experiment_configs WHERE experiment_id=? AND path=?",
-                (experiment_id, snapshot_path),
-            ).fetchone()
-            if not item:
-                raise ValueError("Snapshot not found")
-            data = zlib.decompress(item["content"])
-            if worker.digest(data) != item["sha256"]:
-                raise ValueError("Snapshot damaged")
-            return dict(
-                sha256=item["sha256"],
-                **text_page(
-                    data.decode("utf-8-sig"),
-                    "text",
-                    limit,
-                    cursor,
-                    detail_level,
-                    source="cache",
-                ),
-            )
-        rows = [
-            dict(a)
-            for a in c.execute(
-                "SELECT path,sha256 FROM experiment_configs WHERE experiment_id=? ORDER BY path",
-                (experiment_id,),
-            )
-        ]
-        job = c.execute(
-            "SELECT submission_id,working_directory,script_path,command_arguments,gpu_config,fingerprint FROM submissions WHERE experiment_id=?",
-            (experiment_id,),
-        ).fetchone()
-    for field in ("metadata", "environment_info"):
-        if r[field]:
-            r[field] = json.loads(r[field])
-    if job:
-        r["submission"] = dict(job)
-    return dict(r, **page(rows, "sources", limit, cursor, detail_level, 5))
+    return experiment_views.details(
+        session(server_id), experiment_id, snapshot_path, detail_level, limit, cursor
+    )
 
 
 @tool
@@ -1059,10 +800,9 @@ def experiment_compare(
     cursor: str = "",
 ) -> dict:
     """Compare frozen inputs, source hashes and configuration fields."""
-    db = for_profile(session(server_id).profile)
-    with db.db() as c:
-        rows = experiments.compare(c, left, right)
-    return page(rows, "differences", limit, cursor, detail_level)
+    return experiment_views.compare(
+        session(server_id), left, right, detail_level, limit, cursor
+    )
 
 
 @tool
@@ -1077,59 +817,15 @@ def experiment_artifacts(
     verify_paths: list[str] | None = None,
 ) -> dict:
     """List recorded artifacts. live refreshes linked files and can associate explicit evaluation paths."""
-    ssh = session(server_id)
-    db = for_profile(ssh.profile)
-    with db.db() as c:
-        r = experiments.record(c, experiment_id)
-    if (paths or verify_paths) and (source != "live" or not r["training_task_id"]):
-        raise ValueError(
-            "Explicit artifact paths require source=live and a linked submission"
-        )
-    info = {}
-    if source == "live" and r["training_task_id"]:
-        entries = experiments.collect(
-            db, ssh, r["training_task_id"], paths, verify_paths
-        )
-        indexing.points(db, [{"entry": e} for e in entries], "artifacts", True)
-        current = {x[0]: x for x in entries}
-        with db.db() as c:
-            stale = [
-                x["path"]
-                for x in c.execute(
-                    "SELECT path,metadata FROM experiment_artifacts WHERE experiment_id=?",
-                    (experiment_id,),
-                )
-                if json.loads(x["metadata"]) != current.get(x["path"])
-            ]
-        if stale:
-            info.update(
-                warning="Changed or missing artifacts. Historical records retained.",
-                unconfirmed=len(stale),
-                examples=stale[:3],
-            )
-    with db.db() as c:
-        rows = [
-            {
-                "path": x["path"],
-                "kind": x["kind"],
-                "sha256": x["sha256"],
-                "size": json.loads(x["metadata"])[2],
-            }
-            for x in c.execute(
-                "SELECT * FROM experiment_artifacts WHERE experiment_id=? ORDER BY path",
-                (experiment_id,),
-            )
-        ]
-    return dict(
-        page(
-            rows,
-            "artifacts",
-            limit,
-            cursor,
-            detail_level,
-            source="live" if source == "live" and r["training_task_id"] else "cache",
-        ),
-        **info,
+    return experiment_views.artifacts(
+        session(server_id),
+        experiment_id,
+        source,
+        paths,
+        detail_level,
+        limit,
+        cursor,
+        verify_paths,
     )
 
 
@@ -1142,25 +838,24 @@ def experiment_metrics(
     cursor: str = "",
 ) -> dict:
     """Query recorded losses, PSNR, SSIM and validation metrics with source."""
-    db = for_profile(session(server_id).profile)
-    with db.db() as c:
-        experiments.record(c, experiment_id)
-        rows = [
-            dict(r)
-            for r in c.execute(
-                "SELECT name,value,step,source,recorded FROM experiment_metrics WHERE experiment_id=? ORDER BY recorded DESC,name",
-                (experiment_id,),
-            )
-        ]
-    return page(rows, "metrics", limit, cursor, detail_level)
+    return experiment_views.metrics(
+        session(server_id), experiment_id, detail_level, limit, cursor
+    )
 
 
 @tool
-def server_overview(server_id: str = "", all_servers: bool = False) -> dict:
-    """Local-only overview including workers, recent failures and index health."""
+def server_overview(
+    server_id: str = "",
+    all_servers: bool = False,
+    sections: list[
+        Literal["workspace", "jobs", "transfers", "monitor", "experiments", "incidents"]
+    ]
+    | None = None,
+) -> dict:
+    """One local summary for PTC. Choose workspace, jobs, transfers, monitor, experiments or incidents. Omit sections for all. No SSH."""
     import diagnostics
 
-    return diagnostics.overview(server_id, all_servers)
+    return diagnostics.overview(server_id, all_servers, sections)
 
 
 @tool

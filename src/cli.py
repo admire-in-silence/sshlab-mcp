@@ -1,7 +1,6 @@
 """Local CLI. Keep the caller's working directory for project discovery."""
 
 import argparse
-import json
 import runpy
 import sys
 from pathlib import Path
@@ -33,61 +32,27 @@ def add_project(argv):
         "--allow", choices=projects.CAPABILITIES, action="append", default=[]
     )
     args = parser.parse_args(argv)
-    key = projects.identifier(args.id)
-    location = args.local
-    if (
-        sys.platform == "win32"
-        and location.startswith("/")
-        and len(location) >= 3
-        and location[2] == "/"
-        and location[1].isalpha()
-    ):
-        location = location[1] + ":" + location[2:]
-    local = Path(location).absolute()
-    if not local.is_dir():
-        parser.error("本机目录不存在。")
-    group = projects.identifier(args.group)
-    data = {
-        "local_root": local.as_posix(),
-        "remote_root": args.root,
-        "python": args.python,
-        "primary": group,
-        "name": args.name or local.name,
-        "servers": args.server,
-        "permissions": list(dict.fromkeys(["READ", "INDEX", *args.allow])),
-    }
-    if args.datasets:
-        data["datasets"] = args.datasets
+    import configuration
 
-    def quote(value):
-        return json.dumps(value, ensure_ascii=False)
-
-    lines = [
-        "",
-        f"[projects.{key}]",
-        *(f"{k} = {quote(v)}" for k, v in data.items()),
-        f"[projects.{key}.groups]",
-        f"{group} = {quote([args.local_code, args.remote_code])}",
-        "",
-    ]
-    with profiles.editing():
-        current = projects.catalog()
-        if key in current:
-            parser.error("项目标识已存在，未覆盖。")
-        old = projects.REGISTRY.read_bytes() if projects.REGISTRY.exists() else None
-        with projects.bind(None):
-            aliases = profiles.load()[1]
-        if not set(args.server) <= aliases.keys():
-            parser.error("请先登记服务器别名。")
-        proposed = (old or b"") + ("\n" + "\n".join(lines)).encode()
-        parsed = projects.decode(proposed)
-        if set(parsed) != {*current, key} or any(
-            current[k] != parsed[k] for k in current
-        ):
-            parser.error("项目配置已变化，请重新核对。")
-        parsed[key].check()
-        profiles.atomic_save(projects.REGISTRY, proposed, old)
-    print(f"已登记 {key}，仅修改本机项目配置。权限 {' '.join(parsed[key].permissions)}")
+    try:
+        result = configuration.add_project(
+            args.id,
+            args.local,
+            args.root,
+            args.python,
+            args.server,
+            args.name,
+            args.group,
+            args.local_code,
+            args.remote_code,
+            args.datasets,
+            args.allow,
+        )
+    except (projects.ProjectError, profiles.ProfileError) as exc:
+        parser.error(str(exc))
+    print(
+        f"已登记 {result['project_id']}，仅修改本机项目配置。权限 {' '.join(result['permissions'])}"
+    )
 
 
 def main(argv):

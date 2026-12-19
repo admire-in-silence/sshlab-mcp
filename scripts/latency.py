@@ -34,7 +34,10 @@ servers=["lab"]
         command=sys.executable,
         args=["-I", "-B", "-X", "utf8", str(ROOT / "src/launch.py")],
         cwd=str(home),
-        env={"CODEX_HOME": str(home)},
+        env={
+            "CODEX_HOME": str(home),
+            "SSHLAB_MCP_CALL_LOG_PATH": str(home / "calls.jsonl"),
+        },
     )
     start = time.perf_counter()
     async with (
@@ -49,6 +52,7 @@ servers=["lab"]
             "workspace_status": {"source": "cache"},
             "job_list": {"source": "cache"},
             "transfer_status": {},
+            "server_overview": {"sections": ["jobs", "transfers", "monitor"]},
         }
         timings = {k: [] for k in probes}
         for i in range(samples + 3):

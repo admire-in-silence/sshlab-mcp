@@ -8,6 +8,7 @@ from contextvars import ContextVar
 
 import projects
 import schema
+import timings
 
 
 def home(profile):
@@ -36,6 +37,18 @@ CREATE TABLE IF NOT EXISTS events(
  UNIQUE(id,name)
 );
 """
+
+
+def database_identity(db):
+    info = db.path.stat()
+    return (
+        db.profile.project.id,
+        db.profile.project.version,
+        db.profile.scope,
+        str(db.path),
+        info.st_dev,
+        info.st_ino,
+    )
 
 
 def check_id(key):
@@ -79,6 +92,7 @@ def for_profile(profile):
 
 
 class Ledger:
+    @timings.stage("database_ms")
     def __init__(self, folder=None, *, profile=None, resources=None):
         if folder is None:
             if profile is None:
@@ -99,6 +113,11 @@ class Ledger:
 
     @contextmanager
     def db(self):
+        with timings.stage("database_ms"), self._db() as db:
+            yield db
+
+    @contextmanager
+    def _db(self):
         # Nested callers must not commit the surrounding transaction.
         if self._connection is None or self._connection.in_transaction:
             with closing(schema.connection(self.path)) as db, db:
@@ -258,7 +277,7 @@ class Ledger:
                 )
         return bool(changed)
 
-    def events(self, waiting=False, job_id="", kind=""):
+    def events(self, waiting=False, job_id="", kind="", *, limit=50):
         clauses, args = [], []
         if waiting:
             clauses.append("events.delivery='waiting'")
@@ -275,8 +294,8 @@ class Ledger:
                 for r in db.execute(
                     "SELECT events.*,work.kind FROM events JOIN work USING(id)"
                     + where
-                    + " ORDER BY seq DESC LIMIT 50",
-                    args,
+                    + " ORDER BY seq DESC LIMIT ?",
+                    (*args, limit),
                 )
             ]
 
@@ -294,5 +313,22 @@ class Ledger:
         with self.write() as db:
             db.execute("UPDATE events SET delivery=? WHERE seq=?", (delivery, seq))
 
+    def waiting(self, kind):
+        with self.db() as c:
+            return (
+                c.execute(
+                    """SELECT 1 FROM events JOIN work USING(id)
+                   WHERE events.delivery='waiting' AND work.kind=? LIMIT 1""",
+                    (kind,),
+                ).fetchone()
+                is not None
+            )
+
     def pending(self, kind):
-        return bool(self.rows(kind, active=True, limit=1))
+        with self.db() as c:
+            return (
+                c.execute(
+                    "SELECT 1 FROM work WHERE kind=? AND active=1 LIMIT 1", (kind,)
+                ).fetchone()
+                is not None
+            )

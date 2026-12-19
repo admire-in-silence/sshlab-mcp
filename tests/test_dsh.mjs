@@ -1,0 +1,198 @@
+/** Offline DSH tests. Runtime creation always takes place inside a throwaway home. */
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import {
+  copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
+  rmSync, writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { runInNewContext } from 'node:vm'
+import test from 'node:test'
+import { trySetupLock } from '../dsh/sshlab-mcp/setup-lock.mjs'
+import { findSystemPython } from '../dsh/sshlab-mcp/bootstrap.mjs'
+
+const root = fileURLToPath(new URL('../dsh/sshlab-mcp/', import.meta.url))
+function temporary(t) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'sshlab-dsh-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 4 }))
+  return dir
+}
+
+test('a live owner cannot be replaced or release a successor', (t) => {
+  const lock = path.join(temporary(t), 'setup.lock')
+  const release = trySetupLock(lock, 'test')
+  const owner = JSON.parse(readFileSync(path.join(lock, readdirSync(lock)[0])))
+  assert.equal(owner.pid, process.pid)
+  assert.equal(owner.version, 'test')
+  assert.equal(trySetupLock(lock, 'test'), null)
+  release()
+  const next = trySetupLock(lock, 'test')
+  release()
+  assert.equal(trySetupLock(lock, 'test'), null)
+  next()
+  assert.ok(!existsSync(lock))
+})
+
+test('another process can recover after the installer exits without cleanup', (t) => {
+  const lock = path.join(temporary(t), 'setup.lock')
+  execFileSync(process.execPath, ['--input-type=module', '-e',
+    "import { trySetupLock } from './setup-lock.mjs'; trySetupLock(process.argv[1], 'test')", lock,
+  ], { cwd: root })
+  assert.ok(existsSync(lock))
+  const release = trySetupLock(lock, 'test')
+  assert.equal(typeof release, 'function')
+  release()
+})
+
+test('Python selection respects the remaining total setup budget', async () => {
+  await assert.rejects(findSystemPython(0), /15 分钟/)
+})
+
+test('host reports progress, retries failed validation and publishes a checked runtime', {
+  timeout: 120000,
+}, async (t) => {
+  const home = temporary(t)
+  const pkg = path.join(home, '测试 bundle')
+  const src = path.join(pkg, 'runtime', 'src')
+  const req = path.join(pkg, 'runtime', 'requirements')
+  mkdirSync(src, { recursive: true })
+  mkdirSync(req)
+  for (const file of ['setup-lock.mjs', 'bootstrap.mjs', 'index.js', 'package.json']) {
+    copyFileSync(path.join(root, file), path.join(pkg, file))
+  }
+  for (const file of ['launch.py', 'dsh_bridge.py']) writeFileSync(path.join(src, file), '')
+  writeFileSync(path.join(req, 'requirements-lock.txt'), '')
+  const check = path.join(src, 'runtime_check.py')
+  writeFileSync(check, 'raise RuntimeError("diagnostic detail")')
+  const old = { ...process.env }
+  t.after(() => {
+    for (const k of Object.keys(process.env)) if (!(k in old)) delete process.env[k]
+    Object.assign(process.env, old)
+  })
+  Object.assign(process.env, {
+    HOME: home, USERPROFILE: home, PIP_NO_INDEX: '1', PIP_FIND_LINKS: '',
+    SSHLAB_MCP_PYTHON: '', SSHLAB_MCP_ENTRY: '',
+    SSHLAB_MCP_SYSTEM_PYTHON: process.env.SSHLAB_MCP_SYSTEM_PYTHON || 'python',
+  })
+  const { homedir } = await import('node:os')
+  assert.equal(path.resolve(homedir()), path.resolve(home))
+  const host = await import(pathToFileURL(path.join(pkg, 'index.js')))
+  const boot = await import(pathToFileURL(path.join(pkg, 'bootstrap.mjs')))
+  const version = JSON.parse(readFileSync(path.join(pkg, 'package.json'))).version
+  const runtime = path.join(home, '.sshlab-mcp', 'runtime')
+  const stamp = path.join(runtime, version, 'runtime.json')
+  const pointer = path.join(home, '.sshlab-mcp', 'dsh.json')
+  mkdirSync(runtime, { recursive: true })
+  const lock = path.join(runtime, 'setup-' + version + '.lock')
+  const release = trySetupLock(lock, version)
+  let handler
+  host.apply({
+    get: () => ({ register: (opts) => { handler = opts.handler } }),
+    effect: (fn) => fn(),
+  }, {})
+  async function request(action) {
+    let reply
+    await handler({
+      method: 'POST', url: '/sshlab-mcp/api/' + action,
+      async *[Symbol.asyncIterator]() { yield Buffer.from('{}') },
+    }, {
+      writeHead: (status) => assert.equal(status, 200),
+      end: (body) => { reply = JSON.parse(body) },
+    })
+    return reply
+  }
+  assert.equal((await request('runtime_status')).stage, 'waiting')
+  release()
+  const pending = boot.ensureRuntime()
+  assert.equal(pending, boot.ensureRuntime())
+  await assert.rejects(pending, /diagnostic detail/)
+  assert.deepEqual(await request('runtime_status'), { ok: true, stage: 'failed', failedAt: 'verifying' })
+  assert.ok(!existsSync(stamp) && !existsSync(pointer) && !existsSync(lock))
+  writeFileSync(check, 'print("ok")')
+  assert.equal((await request('runtime_retry')).stage, 'python')
+  const installed = await boot.ensureRuntime()
+  assert.equal((await request('runtime_status')).stage, 'ready')
+  assert.equal(JSON.parse(readFileSync(stamp)).checked, true)
+  assert.equal(JSON.parse(readFileSync(pointer)).entry, installed.entry)
+  assert.ok(!existsSync(lock))
+  rmSync(pointer)
+  const fresh = await import(pathToFileURL(path.join(pkg, 'bootstrap.mjs')).href + '?restart')
+  assert.equal((await fresh.resolveService()).entry, installed.entry)
+  assert.equal(JSON.parse(readFileSync(pointer)).python, installed.python)
+})
+
+test('web panel polls during setup, exposes retry and stops when disposed', async () => {
+  let page, effect, timer, index, labels
+  const state = []
+  const actions = []
+  const responses = [
+    { stage: 'dependencies' }, { stage: 'failed', failedAt: 'dependencies' },
+    { stage: 'verifying' }, { stage: 'ready' }, { servers: [], projects: [] },
+    { stage: 'waiting' },
+  ]
+  const react = {
+    createElement: (tag, props, ...children) => ({ tag, props, children }),
+    useState(initial) {
+      const key = index++
+      if (!(key in state)) state[key] = initial
+      return [state[key], value => { state[key] = value }]
+    },
+    useRef(initial) { return this.useState({ current: initial })[0] },
+    useEffect(fn) { effect = fn },
+  }
+  const loader = {
+    load({ factory }) {
+      factory(() => react).apply({
+        locale: {
+          register: (_, dict) => { labels = dict.zh },
+          bind: () => key => labels[key],
+        },
+        effect: fn => fn(),
+        slots: {
+          inject: (_, fn) => fn(),
+          register: (opts, view) => { if (opts.name === 'main') page = view },
+        },
+      })
+    },
+  }
+  runInNewContext(readFileSync(path.join(root, 'client.js'), 'utf8'), {
+    window: { __ModuleLoader__: loader },
+    setTimeout: fn => { timer = fn; return 1 },
+    clearTimeout: () => { timer = undefined },
+    fetch: async url => {
+      actions.push(url.split('/').pop())
+      return { ok: true, json: async () => ({ ok: true, ...responses.shift() }) }
+    },
+  })
+  function render() {
+    index = 0
+    return page()
+  }
+  function button(node, label) {
+    if (!node?.children) return
+    if (node.tag === 'button' && node.children.includes(label)) return node
+    for (const child of node.children) {
+      const match = button(child, label)
+      if (match) return match
+    }
+  }
+  render()
+  const dispose = effect()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.ok(JSON.stringify(render()).includes(labels.dependencies))
+  await timer()
+  const failed = render()
+  assert.ok(JSON.stringify(failed).includes(labels.setupFailed))
+  assert.equal(timer, undefined)
+  await button(failed, labels.retry).props.onClick()
+  assert.ok(JSON.stringify(render()).includes(labels.verifying))
+  await timer()
+  assert.deepEqual(actions, ['runtime_status', 'runtime_status', 'runtime_retry', 'runtime_status', 'status'])
+  assert.equal(timer, undefined)
+  await button(render(), labels.refresh).props.onClick()
+  assert.equal(typeof timer, 'function')
+  dispose()
+  assert.equal(timer, undefined)
+})

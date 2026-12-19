@@ -7,63 +7,93 @@ import sys
 import time
 
 import background
+import calllog
 import indexing
 import profiles
 from connections import session
 from ledger import for_profile
 from queries import health
 
+SECTIONS = {"workspace", "jobs", "transfers", "monitor", "experiments", "incidents"}
 
-def describe(profile):
+
+def describe(profile, sections=None):
+    """Read just the requested groups. Preserve all original fields by default."""
+    selected = SECTIONS if sections is None else set(sections)
     db = for_profile(profile)
-    indexes = indexing.listing(db)
+    result = {"server_id": profile.alias, "source": "cache"}
+    if "workspace" in selected:
+        indexes = indexing.listing(db)
+        result.update(
+            indexed=sum(w["entries"] for w in indexes),
+            incomplete=[
+                w["workspace_id"]
+                for w in indexes
+                if w["last_scan"] in ("unknown", "unstable", "partial")
+            ],
+            stale=any(w["stale"] for w in indexes if w["enabled"]),
+        )
     with db.db() as c:
+        c.execute("BEGIN")
         checked = c.execute(
             "SELECT checked,host_key IS NOT NULL FROM servers"
         ).fetchone()
-        count = c.execute("SELECT COUNT(*) FROM experiments").fetchone()[0]
-        errors = [
-            dict(r)
-            for r in c.execute(
-                "SELECT name,created FROM events WHERE name LIKE 'offline%' OR name LIKE 'blocked%' OR name LIKE 'unknown%' ORDER BY seq DESC LIMIT 3"
+        result.update(
+            last_live_check=checked[0], host_identity_registered=bool(checked[1])
+        )
+        if "experiments" in selected:
+            result["experiments"] = c.execute(
+                "SELECT COUNT(*) FROM experiments"
+            ).fetchone()[0]
+        if "incidents" in selected:
+            result["recent_incidents"] = [
+                dict(r)
+                for r in c.execute(
+                    "SELECT name,created FROM events WHERE name LIKE 'offline%' OR name LIKE 'blocked%' OR name LIKE 'unknown%' ORDER BY seq DESC LIMIT 3"
+                )
+            ]
+        if "jobs" in selected:
+            counts = dict(
+                c.execute(
+                    "SELECT task_status,count(*) FROM submissions WHERE task_status!='REUSED' GROUP BY task_status"
+                )
             )
-        ]
-        unresolved = c.execute(
-            "SELECT COUNT(*) FROM submissions WHERE task_status IN ('PREPARED','UNKNOWN','STARTING')"
-        ).fetchone()[0]
-        training = c.execute(
-            "SELECT COUNT(*) FROM submissions WHERE task_status='RUNNING'"
-        ).fetchone()[0]
-    return {
-        "server_id": profile.alias,
-        "source": "cache",
-        "last_live_check": checked[0],
-        "host_identity_registered": bool(checked[1]),
-        "experiments": count,
-        "unresolved": unresolved,
-        "running_at_last_check": training,
-        "recent_incidents": errors,
-        "workers": {
-            k: {
-                "active": len(db.rows(k, active=True, limit=None)),
-                "running": background.alive(db, k),
+            result["unresolved"] = sum(
+                counts.get(k, 0) for k in ("PREPARED", "UNKNOWN", "STARTING")
+            )
+            result["running_at_last_check"] = counts.get("RUNNING", 0)
+            result["jobs"] = {
+                "running": result["running_at_last_check"],
+                "failed": counts.get("FAILED", 0),
+                "unresolved": result["unresolved"],
+                "total": sum(counts.values()),
             }
-            for k in ("watch", "transfer")
-        },
-        "indexed": sum(w["entries"] for w in indexes),
-        "incomplete": [
-            w["workspace_id"]
-            for w in indexes
-            if w["last_scan"] in ("unknown", "unstable", "partial")
-        ],
-    }
+        for section, kind in (("monitor", "watch"), ("transfers", "transfer")):
+            if section not in selected:
+                continue
+            counts = c.execute(
+                """SELECT count(*),count(*) FILTER (WHERE active=1),
+                   count(*) FILTER (WHERE state='paused'),count(*) FILTER (WHERE state='blocked')
+                   FROM work WHERE kind=?""",
+                (kind,),
+            ).fetchone()
+            result[section] = dict(
+                zip(("total", "active", "paused", "blocked"), counts, strict=True)
+            )
+            result.setdefault("workers", {})[kind] = {
+                "active": counts[1],
+                "running": background.alive(db, kind),
+            }
+    return result
 
 
-def overview(alias="", all_servers=False):
+def overview(alias="", all_servers=False, sections=None):
+    if sections is not None and (not sections or set(sections) - SECTIONS):
+        raise ValueError("Unknown or empty overview sections")
     rows = []
     for p in profiles.load()[1].values() if all_servers else [profiles.select(alias)]:
         try:
-            rows.append(describe(p))
+            rows.append(describe(p, sections))
         except (sqlite3.Error, OSError, ValueError, profiles.ProfileError):
             rows.append(
                 {
@@ -79,6 +109,7 @@ def diagnose(profile, live=False):
         db = for_profile(profile)
         info = describe(profile)
         info["integrity_ok"] = db.integrity()
+        info["call_log"] = calllog.stats()
     except (sqlite3.Error, OSError, ValueError):
         return {
             "server_id": profile.alias,

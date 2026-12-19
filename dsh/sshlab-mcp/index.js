@@ -3,13 +3,15 @@ import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 
-import { resolveService } from './bootstrap.mjs'
+import { resolveService, runtimeStatus } from './bootstrap.mjs'
 
 export const name = 'sshlab-mcp-dsh'
 export const inject = ['webServer']
 
 const ALLOWED = new Set([
   'status',
+  'runtime_status',
+  'runtime_retry',
   'server_add',
   'server_update',
   'server_password',
@@ -148,7 +150,7 @@ async function openLogTerminal(ctx, session) {
         : `${shellQuote(target.python)} -I -B -X utf8 ${shellQuote(cli)} calls --follow -n 20`
     await terminal.write(command + '\r')
   } catch {
-    if (!terminal) logTerminalSessions.delete(session.id)
+    logTerminalSessions.delete(session.id)
   }
 }
 
@@ -340,7 +342,12 @@ export function apply(ctx, config) {
           return
         }
         let result
-        if (action === 'pick_folder') result = await pickFolder(ctx)
+        if (action === 'runtime_status' || action === 'runtime_retry') {
+          if (action === 'runtime_retry' && runtimeStatus().stage === 'failed') {
+            void resolveService().catch(() => {})
+          }
+          result = { ok: true, ...runtimeStatus() }
+        } else if (action === 'pick_folder') result = await pickFolder(ctx)
         else if (action === 'log_terminal_set') result = await setLogTerminal(ctx, payload)
         else {
           result = await bridge(action, payload)

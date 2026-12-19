@@ -12,6 +12,7 @@ from functools import cached_property, lru_cache
 from pathlib import Path
 
 import projects
+import timings
 
 HOME = Path(os.getenv("CODEX_HOME") or Path.home() / ".codex") / "sshlab-mcp"
 CONFIG = HOME / "servers.toml"
@@ -122,6 +123,7 @@ def _parse_servers(raw):
     return cfg
 
 
+@timings.stage("config_ms")
 def load():
     try:
         project = projects.PROJECT.get()

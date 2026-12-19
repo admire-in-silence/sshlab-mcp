@@ -33,7 +33,21 @@ async def verify(options):
         assert "cwd" not in cfg
     cwd = Path(options.cwd).resolve()
     params = StdioServerParameters(
-        command=command, args=args, cwd=str(cwd), env={"CODEX_HOME": str(home)}
+        command=command,
+        args=args,
+        cwd=str(cwd),
+        env={
+            "CODEX_HOME": str(home),
+            **{
+                k: os.environ[k]
+                for k in (
+                    "SSHLAB_MCP_CALL_LOG",
+                    "SSHLAB_MCP_CALL_LOG_PATH",
+                    "SSHLAB_MCP_TIMINGS",
+                )
+                if k in os.environ
+            },
+        },
     )
     async with stdio_client(params) as (r, w), ClientSession(r, w) as session:
         await session.initialize()
