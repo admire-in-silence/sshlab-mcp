@@ -196,3 +196,110 @@ test('web panel polls during setup, exposes retry and stops when disposed', asyn
   dispose()
   assert.equal(timer, undefined)
 })
+
+test('log terminal opens once per session and never re-opens after the user closes it', {
+  timeout: 20000,
+}, async (t) => {
+  const home = temporary(t)
+  const old = { ...process.env }
+  t.after(() => {
+    for (const key of Object.keys(process.env)) if (!(key in old)) delete process.env[key]
+    Object.assign(process.env, old)
+  })
+  const service = path.join(home, 'service')
+  mkdirSync(service, { recursive: true })
+  const entry = path.join(service, 'launch.py')
+  const cli = path.join(service, 'cli.py')
+  const python = path.join(home, process.platform === 'win32' ? 'python.exe' : 'python')
+  writeFileSync(entry, '')
+  writeFileSync(cli, '')
+  writeFileSync(python, '')
+  Object.assign(process.env, {
+    HOME: home, USERPROFILE: home, SSHLAB_MCP_PYTHON: python, SSHLAB_MCP_ENTRY: entry,
+  })
+  const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
+  function harness(behavior) {
+    const state = { opened: 0, writes: [], terminals: [] }
+    let listener
+    const controller = {
+      async openForAgent() {
+        state.opened++
+        let running = true
+        const index = state.opened
+        const terminal = {
+          id: 'terminal-' + index,
+          pid: 5000 + index,
+          get info() { return { state: running ? 'running' : 'exited' } },
+          revision: 0,
+          changed(after, signal) {
+            return new Promise((_, reject) => {
+              const abort = () => {
+                signal.removeEventListener('abort', abort)
+                reject(signal.reason || new Error('aborted'))
+              }
+              if (signal.aborted) abort()
+              else signal.addEventListener('abort', abort, { once: true })
+            })
+          },
+          async inspectForeground() { return { processGroupId: 5000 + index, inputWaiting: false } },
+          async drain() {},
+          async write(data) {
+            if (!running) throw new Error('terminal exited')
+            state.writes.push(data)
+          },
+          close() { running = false },
+        }
+        state.terminals.push(terminal)
+        behavior?.(index, terminal)
+        return terminal
+      },
+    }
+    const ctx = {
+      on(name, callback) { if (name === 'session/event') listener = callback; return () => {} },
+      get(name) {
+        if (name === 'terminalController') return controller
+        if (name === 'sandboxPolicy') return { resolve: () => ({ mode: 'workspace-write' }) }
+        if (name === 'agents') return { get: id => id.startsWith('session-') ? { id, session: { id } } : undefined }
+        return undefined
+      },
+      effect(fn) { return fn() },
+      fiber: {},
+    }
+    return {
+      state, ctx,
+      emit(sessionId, type = 'tool/ptc-dispatch-start') {
+        listener({ id: sessionId, header: {} }, { type, data: { name: 'mcp__sshlab_mcp__load_tools' } })
+      },
+    }
+  }
+  const url = pathToFileURL(path.join(root, 'index.js')).href
+  const host = await import(url + '?log-terminal=' + Date.now())
+  const closing = harness((index, terminal) => { setTimeout(() => terminal.close(), 20) })
+  host.apply(closing.ctx, { mcpLogTerminal: true })
+  closing.emit('session-standard-mode', 'tool/call')
+  await delay(60)
+  assert.equal(closing.state.opened, 0)
+  closing.emit('session-startup-close')
+  await delay(420)
+  assert.equal(closing.state.opened, 1)
+  closing.emit('session-startup-close')
+  await delay(60)
+  assert.equal(closing.state.opened, 1)
+  const live = harness()
+  host.apply(live.ctx, { mcpLogTerminal: true })
+  live.emit('session-live')
+  await delay(450)
+  assert.equal(live.state.opened, 1)
+  assert.equal(live.state.writes.length, 1)
+  assert.match(live.state.writes[0], /cli\.py.*calls --follow -n 20/)
+  live.state.terminals[0].close()
+  live.emit('session-live')
+  await delay(60)
+  assert.equal(live.state.opened, 1)
+  const restarted = harness()
+  const fresh = await import(url + '?log-terminal=' + (Date.now() + 1))
+  fresh.apply(restarted.ctx, { mcpLogTerminal: true })
+  restarted.emit('session-startup-close')
+  await delay(80)
+  assert.equal(restarted.state.opened, 0)
+})

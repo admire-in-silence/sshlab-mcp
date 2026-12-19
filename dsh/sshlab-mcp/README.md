@@ -7,7 +7,7 @@
 
 ## 推荐：在 DSH 的 PTC 模式下使用
 
-推荐在 DSH 的 PTC（`run_code`）模式下使用 sshlab-mcp 工具：先通过 `mcp__sshlab_mcp__load_tools` 按需加载，再在一次 `run_code` 执行中组合调用所需工具，避免把 48 个工具全部展开到主对话。bundle 的会话事件监听也支持 PTC 的 `tool/ptc-dispatch-start` 和 `tool/ptc-dispatch` 事件；PTC 模式与是否开启 MCP 日志终端无关。
+推荐在 DSH 的 PTC（`run_code`）模式下使用 sshlab-mcp 工具：先通过 `mcp__sshlab_mcp__load_tools` 按需加载，再在一次 `run_code` 执行中组合调用所需工具，避免把 48 个工具全部展开到主对话。bundle 的会话事件监听只响应 PTC 的 `tool/ptc-dispatch-start` 和 `tool/ptc-dispatch` 事件；DSH 标准模式直接调用 sshlab-mcp 工具时不会触发自动打开的 MCP 日志终端。
 
 需要查看概况时，可一次调用 `server_overview(sections=["jobs","transfers","monitor"])`。这会读取本机统计，不连接 SSH。
 
@@ -45,7 +45,7 @@ node "$HOME/.dsh/profiles/web/node_modules/sshlab-mcp-dsh/bootstrap.mjs" --setup
 
 ## MCP 日志终端
 
-DSH Web/Desktop 提供侧边栏终端控制器。**MCP 日志终端默认关闭**；在 **SSH 实验环境** 页面勾选 **MCP 日志终端** 后，本 bundle 会在当前会话第一次调用 `mcp__sshlab_mcp__*` 工具时，自动在侧边栏打开一个标题为 `sshLab MCP logs` 的终端，运行 sshlab-mcp 自带的 `calls --follow -n 20` 查看器，实时显示工具名、参数、结果、错误和耗时。只会响应 sshlab-mcp 的 MCP 工具调用，不会因为其他 DSH 工具而触发；每个会话最多自动打开一次，子会话会被跳过。该实现直接使用官方侧边栏终端控制器，不依赖 `@deepseek-ai/dsh-experimental-terminal-bundle` 的 Agent 终端工具；启用该 terminal bundle 后也可以和其中的 `terminal_*` 工具同时使用。
+DSH Web/Desktop 提供侧边栏终端控制器。**MCP 日志终端默认关闭**；在 **SSH 实验环境** 页面勾选 **MCP 日志终端** 后，本 bundle 只会在 DSH 的 PTC（`run_code`）模式下，于当前会话第一次通过 PTC 调用 `mcp__sshlab_mcp__*` 工具时，自动在侧边栏打开一个标题为 `sshLab MCP logs` 的终端。DSH 标准模式直接调用这些工具时永不自动打开日志终端。，运行 sshlab-mcp 自带的 `calls --follow -n 20` 查看器，实时显示工具名、参数、结果、错误和耗时。只会响应 sshlab-mcp 的 MCP 工具调用，不会因为其他 DSH 工具而触发；每个会话最多自动打开一次，子会话会被跳过。一旦为该会话打开过终端（包括用户在终端启动期间手动关闭），后续调用不会再次自动打开；已处理会话的记录保存在 `%USERPROFILE%\.sshlab-mcp\log-terminal-sessions.json`，DSH 重启或插件重新加载后仍然生效。该实现直接使用官方侧边栏终端控制器，不依赖 `@deepseek-ai/dsh-experimental-terminal-bundle` 的 Agent 终端工具；启用该 terminal bundle 后也可以和其中的 `terminal_*` 工具同时使用。
 
 如果运行环境没有可用的终端控制器，则会静默跳过，不影响页面和 MCP 工具。默认关闭时可以在 **SSH 实验环境** 页面顶部的 **MCP 日志终端** 复选框开启；页面通过 DSH 的 `configEditor` 把 `mcpLogTerminal` 保存到 profile patch，切换后 Host 插件会重新加载使设置生效。也可以在 bundle 的 Host 行里开启（默认 `false`）：
 

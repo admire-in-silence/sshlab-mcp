@@ -60,7 +60,7 @@ npm 包不包含已安装的 Python 依赖；首次加载插件时 Host 端会�
 
 源码方式生成的本地连接包会直接指向当前仓库的 Python 和 `src/launch.py`，适合开发和调试；移动仓库或重建 `.venv` 后重新运行脚本。`SSHLAB_MCP_PYTHON` / `SSHLAB_MCP_ENTRY` 环境变量仍然可以覆盖任何自动解析结果。
 
-连接包默认按需加载 48 个工具（`toolLoading: on-demand`），模型通过 `mcp__sshlab_mcp__load_tools` 取用；在 DSH 中同样先用 `project_list`、`server_list`，跨项目时显式传 `project_id`。打开侧边栏 **SSH 实验环境** 可添加或编辑服务器、登记项目、从 `~/.ssh/config` 导入主机、用 Windows 文件夹对话框选择项目目录、录入 SSH 密码、测试连接和切换默认服务器；其他 agent 也可通过 MCP 的 `config_status`、`client_config`、`server_add`、`project_add` 查看和登记配置（SSH 密码不经过 MCP）。推荐在 DSH 的 PTC（`run_code`）模式下使用 sshlab-mcp 工具：按需加载工具并在一次 PTC 执行中组合调用，避免把 48 个工具全部展开到主对话。**MCP 日志终端默认关闭**；可在 **SSH 实验环境** 页面勾选 **MCP 日志终端** 开启，或在 bundle 配置中设置 `mcpLogTerminal: true`。开启后，当前会话第一次调用 `mcp__sshlab_mcp__*` 会在侧边栏打开 `sshLab MCP logs` 终端，实时显示 sshlab-mcp 的 MCP 调用日志。
+连接包默认按需加载 48 个工具（`toolLoading: on-demand`），模型通过 `mcp__sshlab_mcp__load_tools` 取用；在 DSH 中同样先用 `project_list`、`server_list`，跨项目时显式传 `project_id`。打开侧边栏 **SSH 实验环境** 可添加或编辑服务器、登记项目、从 `~/.ssh/config` 导入主机、用 Windows 文件夹对话框选择项目目录、录入 SSH 密码、测试连接和切换默认服务器；其他 agent 也可通过 MCP 的 `config_status`、`client_config`、`server_add`、`project_add` 查看和登记配置（SSH 密码不经过 MCP）。推荐在 DSH 的 PTC（`run_code`）模式下使用 sshlab-mcp 工具：按需加载工具并在一次 PTC 执行中组合调用，避免把 48 个工具全部展开到主对话。**MCP 日志终端默认关闭**；可在 **SSH 实验环境** 页面勾选 **MCP 日志终端** 开启，或在 bundle 配置中设置 `mcpLogTerminal: true`。开启后，仅在 DSH 的 PTC（`run_code`）模式下，当前会话第一次调用 `mcp__sshlab_mcp__*` 会在侧边栏打开 `sshLab MCP logs` 终端，实时显示 sshlab-mcp 的 MCP 调用日志；DSH 标准模式下永不自动打开。每个会话只自动打开一次，手动关闭终端后不会再次自动打开。
 
 其他 MCP 客户端（Codex、Antigravity、Claude Code 等）共用同一个 stdio 入口，通用配置与注意事项见 [MCP 客户端接入](docs/MCP_CLIENTS.md)。
 

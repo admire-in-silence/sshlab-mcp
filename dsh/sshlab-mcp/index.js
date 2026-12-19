@@ -1,6 +1,7 @@
 /** Host half of the sshlab-mcp bundle: authenticated local config API for the DSH page. */
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 
 import { resolveService, runtimeStatus } from './bootstrap.mjs'
@@ -24,6 +25,8 @@ const ALLOWED = new Set([
 const MAX_BODY = 64 * 1024
 const MAX_OUTPUT = 1024 * 1024
 const logTerminalSessions = new Set()
+const LOG_TERMINAL_SESSIONS_TTL_MS = 90 * 24 * 60 * 60 * 1000
+const LOG_TERMINAL_SESSIONS_LIMIT = 5000
 
 function shellQuote(value) {
   if (process.platform === 'win32') return `'${String(value).replace(/'/g, "''")}'`
@@ -36,6 +39,67 @@ function cmdQuote(value) {
 
 function isSshlabMcpTool(name) {
   return typeof name === 'string' && name.startsWith('mcp__sshlab_mcp__')
+}
+
+function logTerminalStateFile() {
+  return path.join(os.homedir(), '.sshlab-mcp', 'log-terminal-sessions.json')
+}
+
+function readLogTerminalSessions() {
+  try {
+    const raw = JSON.parse(readFileSync(logTerminalStateFile(), 'utf8'))
+    const source = raw && typeof raw === 'object' && raw.sessions && typeof raw.sessions === 'object'
+      ? raw.sessions
+      : raw
+    const sessions = new Map()
+    if (source && typeof source === 'object' && !Array.isArray(source)) {
+      for (const [id, time] of Object.entries(source)) {
+        if (typeof id === 'string' && id.length > 0 && typeof time === 'number' && Number.isFinite(time)) {
+          sessions.set(id, time)
+        }
+      }
+    }
+    return sessions
+  } catch {
+    return new Map()
+  }
+}
+
+function pruneLogTerminalSessions(sessions, now) {
+  const cutoff = now - LOG_TERMINAL_SESSIONS_TTL_MS
+  for (const [id, time] of sessions) {
+    if (time < cutoff) sessions.delete(id)
+  }
+  if (sessions.size > LOG_TERMINAL_SESSIONS_LIMIT) {
+    const kept = [...sessions].sort((a, b) => b[1] - a[1]).slice(0, LOG_TERMINAL_SESSIONS_LIMIT)
+    sessions.clear()
+    for (const [id, time] of kept) sessions.set(id, time)
+  }
+  return sessions
+}
+
+function logTerminalSessionServed(id) {
+  if (logTerminalSessions.has(id)) return true
+  const time = readLogTerminalSessions().get(id)
+  if (typeof time !== 'number' || Date.now() - time > LOG_TERMINAL_SESSIONS_TTL_MS) return false
+  logTerminalSessions.add(id)
+  return true
+}
+
+function rememberLogTerminalSession(id) {
+  logTerminalSessions.add(id)
+  try {
+    const now = Date.now()
+    const sessions = pruneLogTerminalSessions(readLogTerminalSessions(), now)
+    sessions.set(id, now)
+    const file = logTerminalStateFile()
+    mkdirSync(path.dirname(file), { recursive: true })
+    const temporary = `${file}.${process.pid}.${now}.tmp`
+    writeFileSync(temporary, JSON.stringify({ sessions: Object.fromEntries(sessions) }, null, 2) + '\n', 'utf8')
+    renameSync(temporary, file)
+  } catch {
+    // The in-memory marker still prevents re-opening in this host process.
+  }
 }
 
 async function changedWithin(terminal, revision, delayMs, signal) {
@@ -94,7 +158,7 @@ async function waitForTerminal(terminal, signal) {
 async function openLogTerminal(ctx, session) {
   if (!session || typeof session.id !== 'string') return
   if (session.header && session.header.origin === 'subagent') return
-  if (logTerminalSessions.has(session.id)) return
+  if (logTerminalSessionServed(session.id)) return
   const controller =
     (typeof ctx.get === 'function' ? ctx.get('terminalController') : undefined) ||
     ctx.terminalController
@@ -140,6 +204,7 @@ async function openLogTerminal(ctx, session) {
         },
         abort.signal
       )
+      rememberLogTerminalSession(session.id)
       await waitForTerminal(terminal, abort.signal)
     } finally {
       clearTimeout(timer)
@@ -150,7 +215,9 @@ async function openLogTerminal(ctx, session) {
         : `${shellQuote(target.python)} -I -B -X utf8 ${shellQuote(cli)} calls --follow -n 20`
     await terminal.write(command + '\r')
   } catch {
-    logTerminalSessions.delete(session.id)
+    // Once the controller created the terminal, the session has been served:
+    // the user may have closed it during startup, and it must not re-open.
+    if (!terminal) logTerminalSessions.delete(session.id)
   }
 }
 
@@ -306,13 +373,12 @@ export function apply(ctx, config) {
   if (logTerminalEnabled) {
     ctx.on('session/event', (session, event) => {
       if (!event) return
-      if (event.type !== 'tool/call' && event.type !== 'tool/ptc-dispatch-start' && event.type !== 'tool/ptc-dispatch') return
+      // Only PTC mode dispatches count: DSH standard mode calls MCP tools directly
+      // with tool/call events and must never auto-open the log terminal.
+      if (event.type !== 'tool/ptc-dispatch-start' && event.type !== 'tool/ptc-dispatch') return
       const data = event.data
       if (!data || !isSshlabMcpTool(data.name)) return
       void openLogTerminal(ctx, session)
-    }, { global: true })
-    ctx.on('session/disposed', (session) => {
-      if (session && typeof session.id === 'string') logTerminalSessions.delete(session.id)
     }, { global: true })
   }
   const logTerminalStatus = Boolean(config && config.mcpLogTerminal === true)

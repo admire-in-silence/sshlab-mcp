@@ -88,7 +88,7 @@ window.__ModuleLoader__.load({
         noSshConfig: '未发现可导入的 ~/.ssh/config 主机。',
         sshImportHint: '只导入 Host、HostName、User 和 Port；密码仍需单独填写。',
         pointerHint: '首次加载会自动初始化；若长时间未完成，请检查 Python 3.11+ 和网络后重新加载 DSH。',
-        logTerminal: 'MCP 日志终端', logTerminalHint: '默认关闭。开启后，首次调用 sshlab-mcp 工具时会在侧边栏自动打开实时 MCP 调用日志终端。', logTerminalSaved: 'MCP 日志终端设置已保存。', ptcHint: '推荐在 DeepSeek Harness 的 PTC 模式（run_code）下使用 sshlab-mcp 工具。',
+        logTerminal: 'MCP 日志终端', logTerminalHint: '默认关闭。仅在 DSH 的 PTC（run_code）模式下，每个会话首次调用 sshlab-mcp 工具时会在侧边栏自动打开实时 MCP 调用日志终端；标准模式不会自动打开，关闭终端后同一会话也不会再次自动打开。', logTerminalSaved: 'MCP 日志终端设置已保存。', ptcHint: '推荐在 DeepSeek Harness 的 PTC 模式（run_code）下使用 sshlab-mcp 工具。',
       },
       en: {
         panel: 'SSH lab', title: 'SSH lab environment', subtitle: 'Configure sshlab-mcp servers and projects locally. SSH passwords stay on this computer.',
@@ -124,7 +124,7 @@ window.__ModuleLoader__.load({
         noSshConfig: 'No importable hosts found in ~/.ssh/config.',
         sshImportHint: 'Imports only Host, HostName, User, and Port; the password is still entered separately.',
         pointerHint: 'Initialized automatically on first load; if it stalls, check Python 3.11+ and network access, then reload DSH.',
-        logTerminal: 'MCP log terminal', logTerminalHint: 'Off by default. When enabled, opens a live MCP call-log terminal in the sidebar on the first sshlab-mcp tool call.', logTerminalSaved: 'MCP log terminal setting saved.', ptcHint: 'Recommended: use sshlab-mcp tools from DeepSeek Harness PTC mode (run_code).',
+        logTerminal: 'MCP log terminal', logTerminalHint: 'Off by default. Only in DSH PTC (run_code) mode does the first sshlab-mcp tool call in each session open a live MCP call-log terminal in the sidebar; standard mode never opens it, and closing it does not reopen it for that session.', logTerminalSaved: 'MCP log terminal setting saved.', ptcHint: 'Recommended: use sshlab-mcp tools from DeepSeek Harness PTC mode (run_code).',
       },
     }
     async function api(action, payload) {

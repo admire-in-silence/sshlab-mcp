@@ -93,7 +93,7 @@ bash "$ssh_mcp" --project demo servers
 bash "$ssh_mcp" --project demo test lab
 ```
 
-DSH 插件可直接用 `dsh plugin --profile web add sshlab-mcp-dsh` 安装；npm 包内置 Python 服务源码，首次加载时会自动创建 `%USERPROFILE%\.sshlab-mcp\runtime\<版本>\venv`、安装依赖并写入路径配置（需要本机 Python 3.11+ 和首次联网）。安装后也可以在 DSH 侧边栏的 **SSH 实验环境** 页面查看和添加项目、添加或编辑服务器、录入 SSH 密码、测试连接和切换默认服务器。添加服务器时可从 `~/.ssh/config` 导入主机、端口和用户名；添加项目时可通过 Windows 文件夹对话框选择本机目录。页面接口需要 DSH 登录认证，密码只发送到本机 Host 并写入 Windows 凭据管理器。推荐在 DSH 的 PTC（`run_code`）模式下使用 sshlab-mcp 工具。**MCP 日志终端默认关闭**；可在 **SSH 实验环境** 页面勾选 **MCP 日志终端** 开启，或在 bundle 配置中设置 `mcpLogTerminal: true`。开启后，当前会话第一次调用 `mcp__sshlab_mcp__*` 时 DSH 会打开侧边栏 `sshLab MCP logs` 终端，实时显示 sshlab-mcp 的 MCP 调用日志。
+DSH 插件可直接用 `dsh plugin --profile web add sshlab-mcp-dsh` 安装；npm 包内置 Python 服务源码，首次加载时会自动创建 `%USERPROFILE%\.sshlab-mcp\runtime\<版本>\venv`、安装依赖并写入路径配置（需要本机 Python 3.11+ 和首次联网）。安装后也可以在 DSH 侧边栏的 **SSH 实验环境** 页面查看和添加项目、添加或编辑服务器、录入 SSH 密码、测试连接和切换默认服务器。添加服务器时可从 `~/.ssh/config` 导入主机、端口和用户名；添加项目时可通过 Windows 文件夹对话框选择本机目录。页面接口需要 DSH 登录认证，密码只发送到本机 Host 并写入 Windows 凭据管理器。推荐在 DSH 的 PTC（`run_code`）模式下使用 sshlab-mcp 工具。**MCP 日志终端默认关闭**；可在 **SSH 实验环境** 页面勾选 **MCP 日志终端** 开启，或在 bundle 配置中设置 `mcpLogTerminal: true`。开启后，仅在 DSH 的 PTC（`run_code`）模式下，当前会话第一次调用 `mcp__sshlab_mcp__*` 时 DSH 会打开侧边栏 `sshLab MCP logs` 终端，实时显示 sshlab-mcp 的 MCP 调用日志；DSH 标准模式下永不自动打开。每个会话只自动打开一次，手动关闭终端后不会再次自动打开。
 
 其他客户端接入 MCP 后可用 `config_status` 和 `client_config` 查看配置。用 `server_add` 新增别名后在本机录入密码，用 `project_add` 绑定项目，再调用 `server_test` 验证。
 
