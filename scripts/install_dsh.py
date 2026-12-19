@@ -1,6 +1,7 @@
 """Install the sshlab-mcp DSH plugin from npm using the fastest reachable registry."""
 
 import argparse
+import http.client
 import os
 import re
 import shutil
@@ -47,7 +48,7 @@ def probe_registry(
             "elapsed_seconds": elapsed,
             "bytes_per_second": len(data) / elapsed,
         }
-    except Exception:
+    except (OSError, ValueError, http.client.HTTPException):
         return None
 
 
@@ -56,7 +57,12 @@ def select_registry(env=None, prober=None, package=PACKAGE):
     env = os.environ if env is None else env
     explicit = str(env.get("SSHLAB_MCP_NPM_REGISTRY") or "").strip()
     if explicit:
-        return {"registry": explicit, "source": "explicit", "candidates": [explicit], "probes": []}
+        return {
+            "registry": explicit,
+            "source": "explicit",
+            "candidates": [explicit],
+            "probes": [],
+        }
     configured = str(
         env.get("npm_config_registry") or env.get("NPM_CONFIG_REGISTRY") or ""
     ).strip()
@@ -75,15 +81,12 @@ def select_registry(env=None, prober=None, package=PACKAGE):
     def measure(registry):
         try:
             return registry, prober(registry_probe_url(registry, package))
-        except Exception:
+        except (OSError, ValueError, http.client.HTTPException):
             return registry, None
 
     with ThreadPoolExecutor(max_workers=max(1, len(candidates))) as pool:
         measured = list(pool.map(measure, candidates))
-    probes = [
-        {"registry": registry, "probe": probe}
-        for registry, probe in measured
-    ]
+    probes = [{"registry": registry, "probe": probe} for registry, probe in measured]
     reachable = [
         (registry, probe)
         for registry, probe in measured
@@ -91,7 +94,12 @@ def select_registry(env=None, prober=None, package=PACKAGE):
     ]
     reachable.sort(key=lambda item: item[1]["bytes_per_second"], reverse=True)
     if not reachable:
-        return {"registry": None, "source": "default", "candidates": [], "probes": probes}
+        return {
+            "registry": None,
+            "source": "default",
+            "candidates": [],
+            "probes": probes,
+        }
     ordered = [registry for registry, _ in reachable]
     source = "official" if ordered[0] == official else "mirror"
     return {
@@ -143,7 +151,7 @@ def install(
             return {
                 "registry": candidate,
                 "source": selection["source"],
-                "attempts": attempts[:len(failures) + 1],
+                "attempts": attempts[: len(failures) + 1],
                 "command": command,
             }
         failures.append((candidate, code))
