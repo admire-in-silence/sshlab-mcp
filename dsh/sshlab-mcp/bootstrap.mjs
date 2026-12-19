@@ -198,6 +198,96 @@ function dshRuntimePythons() {
   return candidates
 }
 
+/** PyPI official source and mirrors probed before dependency installation. */
+export const PIP_INDEX_OFFICIAL = 'https://pypi.org/simple/'
+export const PIP_INDEX_MIRRORS = [
+  'https://pypi.tuna.tsinghua.edu.cn/simple/',
+  'https://mirrors.aliyun.com/pypi/simple/',
+]
+const PIP_PROBE_TIMEOUT_MS = 4000
+const PIP_PROBE_MAX_BYTES = 262144
+
+function pipProbeUrl(base) {
+  const normalized = base.endsWith('/') ? base : `${base}/`
+  try {
+    return new URL('mcp/', normalized).href
+  } catch {
+    return normalized
+  }
+}
+
+/** Measure how quickly one pip index answers and streams its package page. */
+export async function probePipIndex(url, options = {}) {
+  const fetchImpl = options.fetch || globalThis.fetch
+  if (typeof fetchImpl !== 'function') return null
+  const now = options.now || (() => performance.now())
+  const timeoutMs = options.timeoutMs ?? PIP_PROBE_TIMEOUT_MS
+  const maxBytes = options.maxBytes ?? PIP_PROBE_MAX_BYTES
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  const started = now()
+  try {
+    const response = await fetchImpl(url, {
+      signal: controller.signal,
+      redirect: 'follow',
+      headers: { 'User-Agent': 'sshlab-mcp-dsh-setup' },
+    })
+    if (!response || response.ok !== true) return null
+    let bytes = 0
+    if (response.body && typeof response.body.getReader === 'function') {
+      const reader = response.body.getReader()
+      try {
+        while (bytes < maxBytes) {
+          const { done, value } = await reader.read()
+          if (done) break
+          if (value && value.byteLength) bytes += value.byteLength
+          if (controller.signal.aborted) break
+        }
+      } finally {
+        try { await reader.cancel() } catch { /* stream already closed */ }
+      }
+    } else if (typeof response.arrayBuffer === 'function') {
+      const buffer = await response.arrayBuffer()
+      bytes = buffer ? buffer.byteLength : 0
+    }
+    if (bytes <= 0) return null
+    const elapsedMs = Math.max(1, now() - started)
+    return { url, bytes, elapsedMs, bytesPerSecond: bytes / elapsedMs }
+  } catch {
+    return null
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** Pick the fastest reachable pip index while honoring explicit configuration. */
+export async function selectPipIndex(options = {}) {
+  const env = options.env || process.env
+  if (typeof env.SSHLAB_MCP_PIP_INDEX_URL === 'string' && env.SSHLAB_MCP_PIP_INDEX_URL.trim()) {
+    return { url: env.SSHLAB_MCP_PIP_INDEX_URL.trim(), source: 'explicit' }
+  }
+  if (typeof env.PIP_INDEX_URL === 'string' && env.PIP_INDEX_URL.trim()) {
+    return { url: undefined, source: 'env' }
+  }
+  const official = env.SSHLAB_MCP_PIP_OFFICIAL || PIP_INDEX_OFFICIAL
+  const mirrors = env.SSHLAB_MCP_PIP_MIRRORS
+    ? String(env.SSHLAB_MCP_PIP_MIRRORS).split(',').map((item) => item.trim()).filter(Boolean)
+    : PIP_INDEX_MIRRORS
+  const candidates = [
+    { url: official, kind: 'official' },
+    ...mirrors.map((url) => ({ url, kind: 'mirror' })),
+  ]
+  const probes = await Promise.all(candidates.map(async (candidate) => ({
+    ...candidate,
+    probe: await probePipIndex(pipProbeUrl(candidate.url), options),
+  })))
+  const reachable = probes.filter((item) => item.probe !== null && item.probe.bytesPerSecond > 0)
+  if (reachable.length === 0) return { url: undefined, source: 'default', probes }
+  reachable.sort((a, b) => b.probe.bytesPerSecond - a.probe.bytesPerSecond)
+  const chosen = reachable[0]
+  return { url: chosen.url, source: chosen.kind, bytesPerSecond: chosen.probe.bytesPerSecond, probes }
+}
+
 export async function findSystemPython(deadline = performance.now() + SETUP_TIMEOUT) {
   const candidates = []
   if (process.env.SSHLAB_MCP_SYSTEM_PYTHON) {
@@ -298,17 +388,20 @@ async function prepareRuntime() {
       )
     }
     progress('dependencies')
+    const pipIndex = await selectPipIndex()
+    const pipArgs = [
+      '-I', '-m',
+      'pip',
+      'install',
+      '--disable-pip-version-check',
+      '--no-input',
+      ...(pipIndex.url ? ['--index-url', pipIndex.url] : []),
+      '-r',
+      path.join(paths.directory, 'requirements', 'requirements-lock.txt'),
+    ]
     const installed = await run(
       paths.python,
-      [
-        '-I', '-m',
-        'pip',
-        'install',
-        '--disable-pip-version-check',
-        '--no-input',
-        '-r',
-        path.join(paths.directory, 'requirements', 'requirements-lock.txt'),
-      ],
+      pipArgs,
       {
         timeoutMs: remaining(deadline),
         env: {

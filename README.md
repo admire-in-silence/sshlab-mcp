@@ -1,6 +1,6 @@
 # sshlab-mcp
 
-[仓库](https://github.com/admire-in-silence/sshlab-mcp) · [配置流程](docs/CONFIGURATION.md) · [使用与配置](docs/GUIDE.md) · [48 个接口](docs/API.md) · [项目示例](examples/projects.example.toml) · [服务器示例](examples/servers.example.toml) · [升级与回滚](docs/UPGRADE.md) · [验收记录](docs/TEST_REPORT.md)
+[GitHub 仓库](https://github.com/admire-in-silence/sshlab-mcp) · [Gitee 镜像](https://gitee.com/admirein/sshlab-mcp) · [配置流程](docs/CONFIGURATION.md) · [使用与配置](docs/GUIDE.md) · [48 个接口](docs/API.md) · [项目示例](examples/projects.example.toml) · [服务器示例](examples/servers.example.toml) · [升级与回滚](docs/UPGRADE.md) · [验收记录](docs/TEST_REPORT.md)
 
 sshlab-mcp 是一个通过 SSH 管理 Linux 服务器上代码、数据与训练任务的 MCP 服务。MCP、配置解析、SQLite、队列调度和通知均在本机运行；远端只使用已有的 Python 和 SSH 访问，无需安装常驻服务。
 
@@ -20,6 +20,12 @@ cd sshlab-mcp
 uv venv --python 3.11 .venv
 uv pip install --python .venv/Scripts/python.exe -r requirements/requirements-lock.txt
 .venv/Scripts/python.exe -IB -X utf8 scripts/verify.py --direct
+```
+
+国内网络如果访问 GitHub 较慢，可改用 Gitee 镜像克隆同一仓库（以下步骤任选其一克隆即可）：
+
+```bash
+git clone https://gitee.com/admirein/sshlab-mcp.git sshlab-mcp
 ```
 
 使用 Codex 时，在安装目录继续运行以下命令。使用 Antigravity 或其他客户端时，改按 [MCP 客户端接入](docs/MCP_CLIENTS.md)配置同一个入口。
@@ -54,7 +60,7 @@ bash "$ssh_mcp" --project demo --all --once
 dsh plugin --profile web add sshlab-mcp-dsh
 ```
 
-npm 包不包含已安装的 Python 依赖；首次加载插件时 Host 端会自动查找可用的 Python 3.11+（仅在 DSH Desktop 或显式设置 `DSH_PRIMARY_RUNTIME` 时优先使用 DSH 自带的 primary runtime Python，否则使用本机 Python）、在 `%USERPROFILE%\.sshlab-mcp\runtime\<版本>\` 创建虚拟环境并安装依赖，然后写入 `%USERPROFILE%\.sshlab-mcp\dsh.json`。首次初始化需要联网。在 **SSH 实验环境** 页面可查看安装进度，失败后可以重试。服务完成依赖检查和工具注册验证后才会启用新运行环境。也可以用源码方式生成连接包并安装到指定 profile：
+npm 包不包含已安装的 Python 依赖；首次加载插件时 Host 端会自动查找可用的 Python 3.11+（仅在 DSH Desktop 或显式设置 `DSH_PRIMARY_RUNTIME` 时优先使用 DSH 自带的 primary runtime Python，否则使用本机 Python）、在 `%USERPROFILE%\.sshlab-mcp\runtime\<版本>\` 创建虚拟环境并安装依赖，然后写入 `%USERPROFILE%\.sshlab-mcp\dsh.json`。首次初始化需要联网；安装依赖前会并行探测官方 PyPI 与国内镜像（清华、阿里云）的响应和下载速率，自动选择最快的可用源，可用 `SSHLAB_MCP_PIP_INDEX_URL` 指定源，或由 `PIP_INDEX_URL` 保持已有配置。在 **SSH 实验环境** 页面可查看安装进度，失败后可以重试。服务完成依赖检查和工具注册验证后才会启用新运行环境。也可以用源码方式生成连接包并安装到指定 profile：
 
 ```bash
 .venv/Scripts/python.exe -IB -X utf8 scripts/register_dsh.py --profile web --install

@@ -25,7 +25,7 @@ dsh plugin --profile web add sshlab-mcp-dsh
 
 1. 查找可用的 Python 3.11+ 解释器：优先使用 `SSHLAB_MCP_SYSTEM_PYTHON`。仅在 DSH Desktop 运行时（`DSH_PROFILE=desktop` 或 Electron 进程）或显式设置了 `DSH_PRIMARY_RUNTIME` 时，才尝试 DSH 自带的 primary runtime Python（默认位于 `%USERPROFILE%\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe`，需平台和架构匹配并支持 `venv`）；其余情况跳过该目录，依次尝试系统 `py -3.11`、`python`、`python3`。不会向 DSH 自带的 Python 环境安装依赖。
 2. 在 `%USERPROFILE%\.sshlab-mcp\runtime\<版本>\` 创建虚拟环境 `venv`。
-3. 用 `pip install -r requirements-lock.txt` 安装 Python 依赖（首次初始化需要联网）。
+3. 并行探测官方 PyPI 与国内镜像（清华、阿里云）的响应和下载速率，自动用最快的可用源执行 `pip install -r requirements-lock.txt` 安装 Python 依赖（首次初始化需要联网）；可用 `SSHLAB_MCP_PIP_INDEX_URL` 强制指定源，或由 `PIP_INDEX_URL` 保持已有配置。
 4. 在隔离的配置目录中检查运行依赖并验证 48 个 MCP 工具可以注册，检查成功后写入 `runtime.json`。
 5. 把该运行时的 `python` 和 `runtime\src\launch.py` 写入 `%USERPROFILE%\.sshlab-mcp\dsh.json`。
 
@@ -77,6 +77,8 @@ Windows 上日志终端使用 `cmd` 作为 shell，避免受限 PowerShell 尝�
 ```
 
 脚本会生成写有绝对路径的本地连接包到 `.runtime/dsh-sshlab-mcp/`，同时更新 `~/.sshlab-mcp/dsh.json`，再调用官方 `dsh plugin --profile <profile> add <目录>`。移动仓库或重建虚拟环境后重新运行即可。
+
+国内网络下载源码可改用 Gitee 镜像：`https://gitee.com/admirein/sshlab-mcp`。
 
 ## MCP 配置工具
 

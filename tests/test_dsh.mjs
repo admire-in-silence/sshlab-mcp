@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { runInNewContext } from 'node:vm'
 import test from 'node:test'
 import { trySetupLock } from '../dsh/sshlab-mcp/setup-lock.mjs'
-import { findSystemPython } from '../dsh/sshlab-mcp/bootstrap.mjs'
+import { findSystemPython, selectPipIndex } from '../dsh/sshlab-mcp/bootstrap.mjs'
 
 const root = fileURLToPath(new URL('../dsh/sshlab-mcp/', import.meta.url))
 function temporary(t) {
@@ -48,6 +48,61 @@ test('another process can recover after the installer exits without cleanup', (t
 
 test('Python selection respects the remaining total setup budget', async () => {
   await assert.rejects(findSystemPython(0), /15 分钟/)
+})
+
+async function pipResponse(delayMs) {
+  const chunks = [[1], [2], [3], [4]]
+  const reader = {
+    index: 0,
+    async read() {
+      if (reader.index >= chunks.length) return { done: true, value: undefined }
+      if (delayMs > 0) await new Promise(resolve => setTimeout(resolve, delayMs))
+      return { done: false, value: new Uint8Array(chunks[reader.index++]) }
+    },
+    async cancel() {},
+  }
+  return { ok: true, body: { getReader: () => reader } }
+}
+
+test('dependency setup selects the fastest reachable pip index', async () => {
+  const fetchWith = delays => async url => pipResponse(delays[new URL(url).hostname])
+  const mirror = await selectPipIndex({
+    env: {},
+    fetch: fetchWith({ 'pypi.org': 60, 'pypi.tuna.tsinghua.edu.cn': 2, 'mirrors.aliyun.com': 80 }),
+    maxBytes: 4, timeoutMs: 3000,
+  })
+  assert.equal(mirror.source, 'mirror')
+  assert.equal(mirror.url, 'https://pypi.tuna.tsinghua.edu.cn/simple/')
+  const official = await selectPipIndex({
+    env: {},
+    fetch: fetchWith({ 'pypi.org': 2, 'pypi.tuna.tsinghua.edu.cn': 60, 'mirrors.aliyun.com': 80 }),
+    maxBytes: 4, timeoutMs: 3000,
+  })
+  assert.equal(official.source, 'official')
+  assert.equal(official.url, 'https://pypi.org/simple/')
+  const fallback = await selectPipIndex({
+    env: {},
+    fetch: async url => new URL(url).hostname === 'pypi.org' ? pipResponse(2) : { ok: false },
+    maxBytes: 4, timeoutMs: 3000,
+  })
+  assert.equal(fallback.url, 'https://pypi.org/simple/')
+  const unreachable = await selectPipIndex({
+    env: {}, fetch: async () => { throw new Error('offline') }, maxBytes: 4, timeoutMs: 300,
+  })
+  assert.equal(unreachable.url, undefined)
+  assert.equal(unreachable.source, 'default')
+  const explicit = await selectPipIndex({
+    env: { SSHLAB_MCP_PIP_INDEX_URL: 'https://mirror.example/simple/' },
+    fetch: async () => { throw new Error('must not probe') },
+  })
+  assert.equal(explicit.url, 'https://mirror.example/simple/')
+  assert.equal(explicit.source, 'explicit')
+  const configured = await selectPipIndex({
+    env: { PIP_INDEX_URL: 'https://mirror.example/simple/' },
+    fetch: async () => { throw new Error('must not probe') },
+  })
+  assert.equal(configured.url, undefined)
+  assert.equal(configured.source, 'env')
 })
 
 test('host reports progress, retries failed validation and publishes a checked runtime', {
