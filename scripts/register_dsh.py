@@ -51,7 +51,7 @@ def patch_text(entry):
         "    - id: sshlab-mcp-dsh",
         "      name: sshlab-mcp-dsh",
         "      config:",
-        "        mcpLogTerminal: true",
+        "        mcpLogTerminal: false",
         "    - id: sshlab-mcp",
         "      name: '@deepseek-ai/dsh-mcp-client'",
         "      config:",

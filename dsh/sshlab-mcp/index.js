@@ -300,7 +300,7 @@ async function setLogTerminal(ctx, payload) {
 
 export function apply(ctx, config) {
   void resolveService().catch(() => {})
-  const logTerminalEnabled = !config || config.mcpLogTerminal !== false
+  const logTerminalEnabled = Boolean(config && config.mcpLogTerminal === true)
   if (logTerminalEnabled) {
     ctx.on('session/event', (session, event) => {
       if (!event) return
@@ -313,7 +313,7 @@ export function apply(ctx, config) {
       if (session && typeof session.id === 'string') logTerminalSessions.delete(session.id)
     }, { global: true })
   }
-  const logTerminalStatus = !config || config.mcpLogTerminal !== false
+  const logTerminalStatus = Boolean(config && config.mcpLogTerminal === true)
   const webServer = ctx.get('webServer')
   if (!webServer) return
   ctx.effect(() => webServer.register({

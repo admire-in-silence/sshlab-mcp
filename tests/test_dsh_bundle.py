@@ -76,7 +76,7 @@ def test_generate_writes_bundle_with_resolved_paths(tmp_path):
     assert inserted["sshlab-mcp-dsh"] == {
         "id": "sshlab-mcp-dsh",
         "name": "sshlab-mcp-dsh",
-        "config": {"mcpLogTerminal": True},
+        "config": {"mcpLogTerminal": False},
     }
     row = inserted["sshlab-mcp"]
     assert row["name"] == "@deepseek-ai/dsh-mcp-client"

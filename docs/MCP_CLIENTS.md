@@ -48,7 +48,7 @@ SSH 密码不会通过 MCP 对话传递；登记后用 `server_test` 验证连�
 
 ## DeepSeek Harness（DSH）
 
-仓库里的 `dsh/sshlab-mcp/` 是 DSH 插件包：除连接 DSH 自带的 `@deepseek-ai/dsh-mcp-client` 外，还提供侧边栏 **SSH 实验环境** 配置页面。可以直接从 npm 安装：
+仓库里的 `dsh/sshlab-mcp/` 是 DSH 插件包：除连接 DSH 自带的 `@deepseek-ai/dsh-mcp-client` 外，还提供侧边栏 **SSH 实验环境** 配置页面。推荐在 DSH 的 PTC（`run_code`）模式下使用 sshlab-mcp 工具：按需加载后在一次 PTC 执行中组合调用，避免把 48 个工具全部展开到主对话。可以直接从 npm 安装：
 
 ```bash
 dsh plugin --profile web add sshlab-mcp-dsh
